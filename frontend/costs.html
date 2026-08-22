@@ -75,6 +75,21 @@
         <div id="costs-chart" class="h-96"></div>
     </div>
 
+    <!-- Saldering-caveat: energiebelasting op teruglevering optimistisch gewaardeerd -->
+    <div x-show="!loading && !error && days.length > 0"
+         class="border-l-4 border-amber-500 bg-amber-50 rounded p-4 mb-6">
+        <div class="text-xs uppercase tracking-wide font-semibold text-amber-700">Let op — teruglevering optimistisch gewaardeerd</div>
+        <p class="text-sm text-amber-900 mt-1">
+            Het netto-bedrag waardeert élke teruggeleverde kWh tegen het volle importtarief, inclusief
+            energiebelasting (€0,11085/kWh). In werkelijkheid wordt energiebelasting alleen gesaldeerd tot
+            je verbruikte volume, en pas op de jaarafrekening; het overschot levert enkel de
+            verkoopvergoeding op (~€0,0136/kWh). In maanden met veel teruglevering is dit cijfer daardoor
+            te gunstig — de <strong>jaarafrekening</strong> is het echte ijkpunt.
+            <span class="text-amber-700">(Geverifieerd tegen de Vandebron-nota juli 2026: volumes en kale
+            stroomprijs kloppen op ~€0,25 na; alleen deze saldering-aanname is te rooskleurig.)</span>
+        </p>
+    </div>
+
     <!-- Totals -->
     <div x-show="!loading && !error && days.length > 0"
          class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
