@@ -77,6 +77,18 @@
             </div>
         </div>
 
+        <!-- Nu op zon (aandeel PV in huidig verbruik) -->
+        <div class="mt-3" x-show="solarSharePct !== null">
+            <div class="flex justify-between text-[11px] text-gray-400 mb-1">
+                <span>Nu op zon</span>
+                <span class="num" x-text="solarSharePct !== null ? Math.round(solarSharePct) + ' %' : '–'"></span>
+            </div>
+            <div class="h-2 rounded-full bg-gray-100 overflow-hidden">
+                <div class="h-full bg-yellow-400 rounded-full transition-all duration-500"
+                     :style="`width:${solarSharePct || 0}%`"></div>
+            </div>
+        </div>
+
         <!-- 6u sparkline -->
         <div id="spark" class="h-28 mt-3 -mx-1"></div>
         <div class="text-[11px] text-gray-400 text-center -mt-1">laatste 6 uur · <span class="text-yellow-500">zon</span> / <span class="text-blue-500">grid</span></div>
@@ -91,6 +103,9 @@
 
         <div class="text-center py-1">
             <div class="text-4xl font-bold num" :class="costColor" x-text="fmtEur(today?.net_eur)"></div>
+            <div class="text-xs text-gray-400 mt-1" x-show="avgCostDay !== null">
+                gem. <span class="num" x-text="fmtEur(avgCostDay)"></span>/dag over 7 dagen
+            </div>
         </div>
 
         <div class="grid grid-cols-3 gap-2 mt-3 text-center">
@@ -119,6 +134,9 @@
         <div class="text-center py-1">
             <div class="text-4xl font-bold num text-yellow-500" x-text="fmtKwh(solarToday?.pv_kwh)"></div>
             <div class="text-sm text-gray-400 mt-1">opgewekt</div>
+            <div class="text-xs text-gray-400 mt-0.5" x-show="avgSolarDay !== null">
+                gem. <span class="num" x-text="fmtKwh(avgSolarDay)"></span>/dag over 7 dagen
+            </div>
         </div>
 
         <div class="grid grid-cols-3 gap-2 mt-3 text-center">
@@ -157,6 +175,8 @@ function mobileApp() {
         trend: [],
         today: null,
         solarToday: null,
+        avgCostDay: null,
+        avgSolarDay: null,
         loading: false,
         error: null,
         lastUpdate: '',
@@ -197,17 +217,33 @@ function mobileApp() {
         },
 
         async loadSlow() {
+            // 7d-range levert zowel vandaag (laatste dag) als de baseline (voltooide dagen).
             try {
                 const [c, s] = await Promise.all([
-                    fetch('/api/costs?range=today').then(r => r.ok ? r.json() : null),
-                    fetch('/api/solar?range=today').then(r => r.ok ? r.json() : null),
+                    fetch('/api/costs?range=7d').then(r => r.ok ? r.json() : null),
+                    fetch('/api/solar?range=7d').then(r => r.ok ? r.json() : null),
                 ]);
-                if (c && c.days && c.days.length) this.today = c.days[c.days.length - 1];
-                if (s && s.days && s.days.length) this.solarToday = s.days[s.days.length - 1];
-                else if (s) this.solarToday = { pv_kwh: 0, self_consumed_kwh: 0, exported_kwh: 0, self_consumption_ratio: null, peak_power_w: null };
+                if (c && c.days && c.days.length) {
+                    this.today = c.days[c.days.length - 1];
+                    this.avgCostDay = this.avgOf(c.days.slice(0, -1), 'net_eur');
+                }
+                if (s && s.days && s.days.length) {
+                    this.solarToday = s.days[s.days.length - 1];
+                    this.avgSolarDay = this.avgOf(s.days.slice(0, -1), 'pv_kwh');
+                } else if (s) {
+                    this.solarToday = { pv_kwh: 0, self_consumed_kwh: 0, exported_kwh: 0, self_consumption_ratio: null, peak_power_w: null };
+                }
             } catch (e) {
                 /* dag/zon-cijfers zijn niet kritiek — live-blok blijft werken */
             }
+        },
+
+        // Gemiddelde van een veld over voltooide dagen (today wordt bewust weggelaten:
+        // vandaag is nog niet compleet, dus een pijl-vergelijking zou misleiden).
+        avgOf(days, field) {
+            const vals = (days || []).map(d => d[field]).filter(v => v != null && !Number.isNaN(v));
+            if (!vals.length) return null;
+            return vals.reduce((a, v) => a + v, 0) / vals.length;
         },
 
         checkStale(lastUpdated) {
@@ -240,6 +276,11 @@ function mobileApp() {
         get gridSub() {
             if (this.kpi?.grid_w == null) return '';
             return this.kpi.grid_w >= 0 ? 'importeren' : 'terugleveren';
+        },
+        get solarSharePct() {
+            const pv = this.kpi?.pv_w, house = this.kpi?.house_w;
+            if (pv == null || house == null || house <= 0) return null;
+            return Math.max(0, Math.min(100, (Math.min(pv, house) / house) * 100));
         },
         get netKwh() {
             if (!this.today) return null;
