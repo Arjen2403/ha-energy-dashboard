@@ -1,0 +1,286 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <link rel="manifest" href="/manifest.json">
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+    <link rel="icon" type="image/x-icon" href="/favicon.ico">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="Energie">
+    <meta name="theme-color" content="#3b82f6">
+    <title>Energie — mobiel</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.plot.ly/plotly-2.30.0.min.js"></script>
+    <script src="/shared.js"></script>
+    <script defer src="https://unpkg.com/alpinejs@3.13.0/dist/cdn.min.js"></script>
+    <style>
+        body { -webkit-tap-highlight-color: transparent; }
+        /* iPhone safe-area (notch / home indicator) */
+        .safe-top { padding-top: calc(env(safe-area-inset-top) + 0.5rem); }
+        .safe-bottom { padding-bottom: calc(env(safe-area-inset-bottom) + 1rem); }
+        .num { font-variant-numeric: tabular-nums; }
+        @keyframes pulse-dot { 0%,100% { opacity: 1; } 50% { opacity: 0.25; } }
+        .live-dot { animation: pulse-dot 2s ease-in-out infinite; }
+    </style>
+</head>
+<body class="bg-gray-100 text-gray-900">
+
+<div class="max-w-md mx-auto px-4 safe-bottom" x-data="mobileApp()" x-init="init()">
+
+    <!-- Header -->
+    <header class="safe-top sticky top-0 z-10 -mx-4 px-4 pb-3 bg-gray-100/90 backdrop-blur flex items-center justify-between">
+        <div class="flex items-center gap-2">
+            <span class="live-dot inline-block w-2.5 h-2.5 rounded-full"
+                  :class="stale ? 'bg-amber-400' : 'bg-green-500'"></span>
+            <h1 class="text-lg font-bold">Energie</h1>
+        </div>
+        <button @click="refreshAll()"
+                class="text-xs text-gray-500 flex items-center gap-1 active:text-blue-600">
+            <span x-text="lastUpdate ? ('bijgewerkt ' + lastUpdate) : '—'"></span>
+            <svg class="w-4 h-4" :class="loading ? 'animate-spin' : ''" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582M20 20v-5h-.581M5.5 9A7.5 7.5 0 0119 8m0 8a7.5 7.5 0 01-13.5 1"/>
+            </svg>
+        </button>
+    </header>
+
+    <div x-show="error" class="bg-red-50 border border-red-200 text-red-700 text-sm p-3 rounded-xl mb-3" x-text="error"></div>
+
+    <!-- ============ NU (live) ============ -->
+    <section class="bg-white rounded-2xl shadow-sm p-5 mb-3">
+        <div class="flex items-baseline justify-between mb-1">
+            <h2 class="text-sm font-semibold text-gray-400 uppercase tracking-wide">Nu</h2>
+            <span class="text-xs text-gray-400" x-text="gridLabel"></span>
+        </div>
+
+        <!-- Grote grid-waarde -->
+        <div class="text-center py-2">
+            <div class="text-5xl font-bold num" :class="gridColor" x-text="fmtW(kpi?.grid_w)"></div>
+            <div class="text-sm mt-1" :class="gridColor" x-text="gridSub"></div>
+        </div>
+
+        <!-- Mini-stats -->
+        <div class="grid grid-cols-3 gap-2 mt-3 text-center">
+            <div class="rounded-xl bg-gray-50 py-2.5">
+                <div class="text-[11px] text-gray-400">Zon nu</div>
+                <div class="text-base font-semibold num text-yellow-500" x-text="fmtW(kpi?.pv_w)"></div>
+            </div>
+            <div class="rounded-xl bg-gray-50 py-2.5">
+                <div class="text-[11px] text-gray-400">Huis nu</div>
+                <div class="text-base font-semibold num text-gray-700" x-text="fmtW(kpi?.house_w)"></div>
+            </div>
+            <div class="rounded-xl bg-gray-50 py-2.5">
+                <div class="text-[11px] text-gray-400">Prijs nu</div>
+                <div class="text-base font-semibold num text-gray-700" x-text="fmtPrice(kpi?.import_price_eur_per_kwh)"></div>
+            </div>
+        </div>
+
+        <!-- 6u sparkline -->
+        <div id="spark" class="h-28 mt-3 -mx-1"></div>
+        <div class="text-[11px] text-gray-400 text-center -mt-1">laatste 6 uur · <span class="text-yellow-500">zon</span> / <span class="text-blue-500">grid</span></div>
+    </section>
+
+    <!-- ============ VANDAAG (kosten & energie) ============ -->
+    <section class="bg-white rounded-2xl shadow-sm p-5 mb-3">
+        <div class="flex items-baseline justify-between mb-2">
+            <h2 class="text-sm font-semibold text-gray-400 uppercase tracking-wide">Vandaag</h2>
+            <span class="text-xs text-gray-400" x-text="costLabel"></span>
+        </div>
+
+        <div class="text-center py-1">
+            <div class="text-4xl font-bold num" :class="costColor" x-text="fmtEur(today?.net_eur)"></div>
+        </div>
+
+        <div class="grid grid-cols-3 gap-2 mt-3 text-center">
+            <div class="rounded-xl bg-gray-50 py-2.5">
+                <div class="text-[11px] text-gray-400">Import</div>
+                <div class="text-base font-semibold num text-blue-600" x-text="fmtKwh(today?.import_kwh)"></div>
+            </div>
+            <div class="rounded-xl bg-gray-50 py-2.5">
+                <div class="text-[11px] text-gray-400">Teruglev.</div>
+                <div class="text-base font-semibold num text-green-600" x-text="fmtKwh(today?.export_kwh)"></div>
+            </div>
+            <div class="rounded-xl bg-gray-50 py-2.5">
+                <div class="text-[11px] text-gray-400">Netto</div>
+                <div class="text-base font-semibold num text-gray-700" x-text="fmtKwh(netKwh)"></div>
+            </div>
+        </div>
+    </section>
+
+    <!-- ============ ZON VANDAAG ============ -->
+    <section class="bg-white rounded-2xl shadow-sm p-5 mb-3">
+        <div class="flex items-baseline justify-between mb-2">
+            <h2 class="text-sm font-semibold text-gray-400 uppercase tracking-wide">Zon vandaag</h2>
+            <span class="text-xs text-gray-400" x-text="solarToday?.peak_power_w != null ? ('piek ' + fmtW(solarToday.peak_power_w)) : ''"></span>
+        </div>
+
+        <div class="text-center py-1">
+            <div class="text-4xl font-bold num text-yellow-500" x-text="fmtKwh(solarToday?.pv_kwh)"></div>
+            <div class="text-sm text-gray-400 mt-1">opgewekt</div>
+        </div>
+
+        <div class="grid grid-cols-3 gap-2 mt-3 text-center">
+            <div class="rounded-xl bg-gray-50 py-2.5">
+                <div class="text-[11px] text-gray-400">Zelfverbruik</div>
+                <div class="text-base font-semibold num text-gray-700" x-text="fmtPct(solarToday?.self_consumption_ratio)"></div>
+            </div>
+            <div class="rounded-xl bg-gray-50 py-2.5">
+                <div class="text-[11px] text-gray-400">Zelf gebr.</div>
+                <div class="text-base font-semibold num text-gray-700" x-text="fmtKwh(solarToday?.self_consumed_kwh)"></div>
+            </div>
+            <div class="rounded-xl bg-gray-50 py-2.5">
+                <div class="text-[11px] text-gray-400">Teruggel.</div>
+                <div class="text-base font-semibold num text-green-600" x-text="fmtKwh(solarToday?.exported_kwh)"></div>
+            </div>
+        </div>
+    </section>
+
+    <!-- Link naar volledig dashboard -->
+    <a href="/index.html"
+       class="block text-center text-sm text-blue-600 font-medium py-3 active:opacity-60">
+        Volledig dashboard →
+    </a>
+    <p class="text-center text-[11px] text-gray-400 pb-2">
+        Live-blok ververst elke 30&nbsp;s · dag- en zoncijfers elke 5&nbsp;min
+    </p>
+
+</div>
+
+<script>
+function mobileApp() {
+    // Formatters: gebruik gedeelde ES.fmt indien beschikbaar, anders lokaal.
+    const F = (window.ES && window.ES.fmt) || null;
+    return {
+        kpi: null,
+        trend: [],
+        today: null,
+        solarToday: null,
+        loading: false,
+        error: null,
+        lastUpdate: '',
+        stale: false,
+        liveTimer: null,
+        slowTimer: null,
+
+        init() {
+            this.loadLive();
+            this.loadSlow();
+            this.liveTimer = setInterval(() => this.loadLive(), 30000);
+            this.slowTimer = setInterval(() => this.loadSlow(), 300000);
+            // Ververs bij terugkeer naar de app (iPhone home screen)
+            document.addEventListener('visibilitychange', () => {
+                if (document.visibilityState === 'visible') this.refreshAll();
+            });
+        },
+
+        refreshAll() { this.loadLive(); this.loadSlow(); },
+
+        async loadLive() {
+            this.loading = true;
+            try {
+                const r = await fetch('/api/overview');
+                if (!r.ok) throw new Error('HTTP ' + r.status);
+                const data = await r.json();
+                this.kpi = data.kpi;
+                this.trend = data.trend_6h || [];
+                this.lastUpdate = new Date().toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit' });
+                this.error = null;
+                this.checkStale(data.kpi?.last_updated);
+                this.$nextTick(() => this.drawSpark());
+            } catch (e) {
+                this.error = 'Kon live data niet laden: ' + e.message;
+            } finally {
+                this.loading = false;
+            }
+        },
+
+        async loadSlow() {
+            try {
+                const [c, s] = await Promise.all([
+                    fetch('/api/costs?range=today').then(r => r.ok ? r.json() : null),
+                    fetch('/api/solar?range=today').then(r => r.ok ? r.json() : null),
+                ]);
+                if (c && c.days && c.days.length) this.today = c.days[c.days.length - 1];
+                if (s && s.days && s.days.length) this.solarToday = s.days[s.days.length - 1];
+                else if (s) this.solarToday = { pv_kwh: 0, self_consumed_kwh: 0, exported_kwh: 0, self_consumption_ratio: null, peak_power_w: null };
+            } catch (e) {
+                /* dag/zon-cijfers zijn niet kritiek — live-blok blijft werken */
+            }
+        },
+
+        checkStale(lastUpdated) {
+            if (!lastUpdated) { this.stale = false; return; }
+            const ageMin = (Date.now() - new Date(lastUpdated).getTime()) / 60000;
+            this.stale = ageMin > 10;
+        },
+
+        // ---- Formatters ----
+        fmtW(w) {
+            if (F) return F.w(w);
+            if (w == null) return '–';
+            const a = Math.abs(w);
+            return a >= 1000 ? (w / 1000).toFixed(2) + ' kW' : Math.round(w) + ' W';
+        },
+        fmtKwh(v) { if (v == null) return '–'; return (F ? F.kwh(v, 1) : v.toFixed(1) + ' kWh'); },
+        fmtEur(v) {
+            if (v == null) return '–';
+            return (v < 0 ? '−€ ' : '€ ') + Math.abs(v).toFixed(2);
+        },
+        fmtPrice(p) { if (p == null) return '–'; return '€ ' + p.toFixed(2); },
+        fmtPct(r) { if (r == null) return '–'; return Math.round(r * 100) + ' %'; },
+
+        // ---- Afgeleide labels/kleuren ----
+        get gridColor() { return (this.kpi?.grid_w ?? 0) >= 0 ? 'text-blue-600' : 'text-green-600'; },
+        get gridLabel() {
+            if (this.kpi?.grid_w == null) return '';
+            return this.kpi.grid_w >= 0 ? 'van het net' : 'naar het net';
+        },
+        get gridSub() {
+            if (this.kpi?.grid_w == null) return '';
+            return this.kpi.grid_w >= 0 ? 'importeren' : 'terugleveren';
+        },
+        get netKwh() {
+            if (!this.today) return null;
+            return (this.today.import_kwh ?? 0) - (this.today.export_kwh ?? 0);
+        },
+        get costColor() {
+            const v = this.today?.net_eur;
+            if (v == null) return 'text-gray-700';
+            return v >= 0 ? 'text-red-600' : 'text-green-600';
+        },
+        get costLabel() {
+            const v = this.today?.net_eur;
+            if (v == null) return '';
+            return v >= 0 ? 'kosten tot nu' : 'opbrengst tot nu';
+        },
+
+        // ---- Sparkline ----
+        drawSpark() {
+            const t = this.trend;
+            const el = document.getElementById('spark');
+            if (!el) return;
+            if (!t || t.length === 0) { Plotly.purge('spark'); return; }
+            const xs = t.map(p => p.ts);
+            const traces = [
+                { type: 'scatter', mode: 'lines', x: xs, y: t.map(p => p.pv_w),
+                  line: { color: '#facc15', width: 2 }, hoverinfo: 'skip' },
+                { type: 'scatter', mode: 'lines', x: xs, y: t.map(p => p.grid_w),
+                  line: { color: '#3b82f6', width: 2 }, hoverinfo: 'skip' },
+            ];
+            const layout = {
+                showlegend: false,
+                xaxis: { type: 'date', showgrid: false, showticklabels: false, zeroline: false },
+                yaxis: { showgrid: false, zeroline: true, zerolinecolor: '#e5e7eb', zerolinewidth: 1, showticklabels: false },
+                margin: { t: 4, l: 4, r: 4, b: 4 },
+                paper_bgcolor: 'rgba(0,0,0,0)', plot_bgcolor: 'rgba(0,0,0,0)',
+            };
+            Plotly.newPlot('spark', traces, layout, { responsive: true, displayModeBar: false, staticPlot: true });
+        },
+    };
+}
+</script>
+
+</body>
+</html>

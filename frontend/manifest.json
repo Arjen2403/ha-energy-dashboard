@@ -1,8 +1,8 @@
 {
   "name": "HA Energy Dashboard",
-  "short_name": "Energy",
+  "short_name": "Energie",
   "description": "Browser-native energy dashboard",
-  "start_url": "/now.html",
+  "start_url": "/mobile.html",
   "display": "standalone",
   "orientation": "portrait",
   "background_color": "#f9fafb",
