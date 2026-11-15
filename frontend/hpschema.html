@@ -35,6 +35,8 @@
   .fan{transform-box:fill-box;transform-origin:center}
   .running .fan{animation:spin 1.4s linear infinite}
   @keyframes spin{to{transform:rotate(360deg)}}
+  #flame{display:none} #flame.on{display:inline} #flame.on path{animation:flick .9s ease-in-out infinite alternate;transform-origin:50% 100%;transform-box:fill-box}
+  @keyframes flick{from{transform:scaleY(.9)}to{transform:scaleY(1.08)}}
   .advice{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
   .advice li{background:var(--card2);border-left:4px solid var(--mut);border-radius:8px;padding:9px 11px}
   .advice li.ok{border-color:var(--ok)} .advice li.warn{border-color:var(--warn)} .advice li.bad{border-color:var(--bad)} .advice li.info{border-color:var(--cold)}
@@ -149,6 +151,11 @@
           <text x="65" y="100" text-anchor="middle" fill="#8a97b3" font-size="12">WONING</text>
           <text x="65" y="132" text-anchor="middle" fill="#e6ebf5" font-size="24" font-weight="700" id="tRoom">—</text>
           <text x="65" y="152" text-anchor="middle" fill="#8a97b3" font-size="11" id="tRoomS">kamertemp.</text>
+          <g id="flame" transform="translate(53,22)">
+            <path d="M12 0 C16 8 24 12 22 22 C21 30 15 34 12 34 C6 34 1 29 2 21 C3 15 7 13 8 7 C10 11 11 13 13 14 C14 9 13 5 12 0 Z" fill="#ff7a2f"/>
+            <path d="M12 14 C14 19 18 22 17 27 C16 31 14 33 12 33 C9 33 7 30 7 27 C7 24 10 22 12 14 Z" fill="#ffd166"/>
+          </g>
+          <text x="65" y="188" text-anchor="middle" fill="#ff9a52" font-size="11" font-weight="600" id="tStove"></text>
         </g>
 
         <!-- Onderbalk: energiebalans -->
@@ -175,6 +182,11 @@
       <ul class="advice" id="advice"></ul>
       <h2 style="margin-top:14px">Tapwater &amp; bijverwarming</h2>
       <table id="life"></table>
+      <div id="stoveCard" style="display:none">
+        <h2 style="margin-top:14px">Houtkachel — laatste 30 dagen</h2>
+        <table id="stoveTbl"></table>
+        <div style="color:var(--mut);font-size:11px;margin-top:4px" id="stoveNote"></div>
+      </div>
       <h2 style="margin-top:14px">Afgelopen 7 dagen</h2>
       <table id="week"></table>
       <div class="s" style="color:var(--mut);font-size:11px;margin-top:4px">laatste dag = vandaag tot nu · tellers lopen in hele kWh, dus de dag-COP is ±10–15% nauwkeurig</div>
@@ -336,9 +348,10 @@ function render(data){
   $('dotMode').className = 'dot ' + (data.demo?'warn': running?'on':'');
   $('txtMode').textContent = data.snapshot ? 'Momentopname · verwarmt' : data.demo ? 'Demo-data' : running ? 'Draait' : 'Stand-by';
   if (data.snapshot){ $('kCopS').textContent += ' · verwarming, gem. vandaag'; $('kThS').textContent='gem. vandaag (verwarming)'; }
+  const stoveDays = new Set(((data.stoveHist||{}).days||[]).filter(d=>d.stove_day).map(d=>d.date.slice(8,10)+'-'+d.date.slice(5,7)));
   $('week').innerHTML = '<tr><td>Dag</td><td>Buiten</td><td>COP verw.</td><td>COP SWW</td><td>kWh</td></tr>' + WEEK.map(w=>{
     const c=v=>v>=4?'var(--ok)':v>=3?'var(--warn)':'var(--bad)';
-    return `<tr><td>${w[0]}</td><td>${fmt(w[1])} °C</td><td style="color:${c(w[2])}">${fmt(w[2],2)}</td><td style="color:${c(w[3])}">${fmt(w[3],2)}</td><td>${w[4]}</td></tr>`;}).join('');
+    return `<tr><td>${w[0]}${stoveDays.has(w[0])?' 🔥':''}</td><td>${fmt(w[1])} °C</td><td style="color:${c(w[2])}">${fmt(w[2],2)}</td><td style="color:${c(w[3])}">${fmt(w[3],2)}</td><td>${w[4]}</td></tr>`;}).join('');
   $('txtUpdated').textContent = newest ? 'laatste meting ' + new Date(newest*1000).toLocaleTimeString('nl-NL',{hour:'2-digit',minute:'2-digit'}) : '—';
   const b = $('banner');
   if (data.snapshot){ b.style.display='block'; b.textContent='Momentopname zo 15-11 14:43. Status (verwarmen sinds 12:45) is live; temperaturen, vermogens en COP zijn gemiddelden van vandaag bij 1,8 °C buiten (nu 5,4 °C). Debiet ontbreekt: geen sensor beschikbaar.'; }
@@ -362,14 +375,38 @@ function render(data){
   ];
   $('life').innerHTML = life.map(([k,v,c])=>`<tr><td>${k}</td><td style="color:${c}">${v}</td></tr>`).join('');
 
-  renderAdvice({cop,tsetV,tgt,spd,copD,auxShare,hrs,expCop,dT,flow,tF,tOut,el,th,running,dhwOn,heatOn,tank,room,td,missing:Object.entries(r).filter(([,v])=>!v).map(([k])=>k)});
+  // Houtkachel
+  const st = data.stove || {};
+  const hm = ts => ts ? new Date(ts*1000).toLocaleTimeString('nl-NL',{hour:'2-digit',minute:'2-digit'}) : '';
+  $('flame').classList.toggle('on', !!st.stove_on);
+  $('tStove').textContent = st.stove_on ? `houtkachel aan${st.since_ts?' · '+hm(st.since_ts):''}` : '';
+  const sh_ = data.stoveHist;
+  if (sh_ && sh_.totals){
+    const T = sh_.totals, M = sh_.model, C = sh_.cop_compare || {};
+    const rows = [
+      ['Kachelsessies', `${T.sessions} (${fmt(T.hours,0)} uur, ${T.stove_days} dagen)`],
+      ['Warmte van de kachel (geschat)', M ? `${fmt(T.stove_kwh,0)} kWh` : 'nog geen model'],
+      ['Bespaarde WP-stroom', M ? `${fmt(T.elec_saved_kwh,0)} kWh ≈ € ${fmt(T.eur_saved,2)}` : '—'],
+      ['COP verwarming: kachel- / kachelvrije dagen', `${fmt(C.stove_days,2)} / ${fmt(C.free_days,2)}`],
+    ];
+    $('stoveTbl').innerHTML = rows.map(([k,v])=>`<tr><td>${k}</td><td>${v}</td></tr>`).join('');
+    $('stoveNote').textContent = M
+      ? `Model op ${M.n_days} kachelvrije dagen: ${fmt(M.kwh_per_hdd,1)} kWh warmte per graaddag (R² ${fmt(M.r2,2)}). Excl. kosten hout. Detectie is een schatting uit kamertemperatuur en WP-gedrag.`
+      : 'Te weinig kachelvrije dagen voor het warmtevraagmodel (min. 3 nodig).';
+    $('stoveCard').style.display='block';
+  }
+
+  renderAdvice({stoveOn:!!st.stove_on, stoveSince:hm(st.since_ts), stoveReason:st.reason, cop,tsetV,tgt,spd,copD,auxShare,hrs,expCop,dT,flow,tF,tOut,el,th,running,dhwOn,heatOn,tank,room,td,missing:Object.entries(r).filter(([,v])=>!v).map(([k])=>k)});
   renderMap(r);
 }
 
 function renderAdvice(x){
   const A = [];
   const add=(cls,t,d)=>A.push(`<li class="${cls}"><b>${t}</b>${d}</li>`);
-  if (!x.running){
+  if (x.stoveOn) add('info',`Houtkachel brandt${x.stoveSince?' (sinds '+x.stoveSince+')':''}`,`${x.stoveReason?x.stoveReason[0].toUpperCase()+x.stoveReason.slice(1)+'. ':''}De warmtepomp draait nu op lage last; COP en stooklijn zijn tijdens kachelstook niet representatief. Tip: zet de thermostaat 1 °C lager zolang de kachel brandt, dan stopt de WP netjes in plaats van op minimum te pendelen.`);
+  if (x.stoveOn && x.running && !x.dhwOn){
+    // COP-oordeel overslaan: lage-last bedrijf door kachel
+  } else if (!x.running){
     add('info','Warmtepomp staat stil','Geen live COP mogelijk. Kijk naar COP vandaag en de aanvoer-stooklijn bij de volgende run.');
   } else if (x.cop!=null && x.expCop){
     const ratio = x.cop/x.expCop;
@@ -377,7 +414,7 @@ function renderAdvice(x){
     else if (ratio>=.7) add('warn',`Efficiëntie matig (${Math.round(ratio*100)}% van verwacht)`,'Mogelijk opstart/korte cyclus, ontdooien, of een te hoge aanvoertemperatuur. Controleer na 15 min stabiel draaien opnieuw.');
     else add('bad',`Efficiëntie laag (${Math.round(ratio*100)}% van verwacht)`,'Wijst op ontdooicyclus, pendelen (veel korte starts) of een meetfout in het vermogen. Check de compressor-starts per uur.');
   }
-  if (x.heatOn && !x.dhwOn && x.tF!=null && x.tOut!=null){
+  if (!x.stoveOn && x.heatOn && !x.dhwOn && x.tF!=null && x.tOut!=null){
     // vuistregel vloerverwarming: ~ 20 + 0.6*(20-Tbuiten) ⇒ 35 °C bij -5
     const target = 20 + 0.6*(20 - x.tOut);
     if (x.tF > target+3) add('warn','Stooklijn mogelijk te hoog',`Aanvoer ${fmt(x.tF,0)} °C bij ${fmt(x.tOut,0)} °C buiten; voor vloerverwarming is ≈${fmt(target,0)} °C vaak genoeg. Elke graad lager ≈ 2–3% COP winst. Verlaag het eindpunt van de stooklijn 1–2 K en kijk of het comfortabel blijft.`);
@@ -389,7 +426,7 @@ function renderAdvice(x){
     else if (x.dT>7) add('warn','ΔT hoog',`${fmt(x.dT,1)} K: te weinig debiet (dichte groepen/vuil filter?). De WP moet dan hoger aanvoeren → lagere COP. Zet zoveel mogelijk groepen volledig open.`);
     else add('ok','ΔT in orde',`${fmt(x.dT,1)} K — debiet en afgifte zijn in balans.`);
   }
-  if (x.running && !x.dhwOn && x.tgt!=null && x.tF!=null && x.tF > x.tgt+1.5 && (x.spd==null || x.spd<=35))
+  if (!x.stoveOn && x.running && !x.dhwOn && x.tgt!=null && x.tF!=null && x.tF > x.tgt+1.5 && (x.spd==null || x.spd<=35))
     add('warn','Pomp levert meer dan gevraagd',`Aanvoer ${fmt(x.tF,1)} °C tegen ${fmt(x.tgt,0)} °C gevraagd, op ${x.spd!=null?fmt(x.spd,0)+'%':'minimaal'} toerental. De compressor kan niet lager → pendelrisico. Overweeg grotere hysterese/minimale stilstandstijd, of de kamertemperatuur 0,5 °C lager.`);
   if (x.tsetV!=null && x.tsetV>52)
     add('warn',`Boiler-setpoint ${fmt(x.tsetV,0)} °C is hoog`,`Tapwater-COP over de levensduur is ${fmt(x.copD,2)}${x.auxShare!=null?` en ${fmt(100*x.auxShare,0)}% van de tapwaterstroom ging via het element`:''}. Zet het setpoint op 50 °C en laat de legionella-run wekelijks 's nachts lopen.`);
@@ -421,6 +458,11 @@ async function load(){
     if(!res.ok) throw new Error(res.status);
     const data = await res.json();
     await loadWeek();
+    try{
+      const [l,h] = await Promise.all([fetch('/api/stove/live',{cache:'no-store'}), fetch('/api/stove?range=30d',{cache:'no-store'})]);
+      if (l.ok) data.stove = await l.json();
+      if (h.ok) data.stoveHist = await h.json();
+    }catch(e){}
     render(data);
   }catch(e){ render(demo()); }
 }
