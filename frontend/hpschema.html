@@ -59,8 +59,8 @@
   <div class="banner" id="banner"></div>
 
   <div class="kpis">
-    <div class="kpi"><div class="l">COP live</div><div class="v" id="kCop">—</div><div class="s" id="kCopS">—</div></div>
-    <div class="kpi"><div class="l">Elektrisch</div><div class="v" id="kEl">—</div><div class="s">opgenomen vermogen</div></div>
+    <div class="kpi"><div class="l" id="kCopL">COP laatste 3 u</div><div class="v" id="kCop">—</div><div class="s" id="kCopS">—</div></div>
+    <div class="kpi"><div class="l">Elektrisch</div><div class="v" id="kEl">—</div><div class="s" id="kElS">opgenomen vermogen</div></div>
     <div class="kpi"><div class="l">Thermisch</div><div class="v" id="kTh">—</div><div class="s" id="kThS">afgegeven warmte</div></div>
     <div class="kpi"><div class="l">Debiet</div><div class="v" id="kFlow">—</div><div class="s">l/min</div></div>
     <div class="kpi"><div class="l">ΔT aanvoer/retour</div><div class="v" id="kDt">—</div><div class="s" id="kDtS">—</div></div>
@@ -173,6 +173,8 @@
         <text x="100" y="110" text-anchor="middle" fill="#8a97b3" font-size="11" id="gExp">verwacht —</text>
       </svg></div>
       <ul class="advice" id="advice"></ul>
+      <h2 style="margin-top:14px">Tapwater &amp; bijverwarming</h2>
+      <table id="life"></table>
       <h2 style="margin-top:14px">Afgelopen 7 dagen</h2>
       <table id="week"></table>
       <div class="s" style="color:var(--mut);font-size:11px;margin-top:4px">laatste dag = vandaag tot nu · tellers lopen in hele kWh, dus de dag-COP is ±10–15% nauwkeurig</div>
@@ -199,6 +201,15 @@ const ROLES = {
   flow_lpm:  {label:'Debiet (l/min)',    ids:['sensor.boiler_flow_rate','sensor.boiler_hpflowrate','sensor.boiler_heating_flow'], re:/(flow_?rate|debiet|circ.*flow)/, notRe:/tap/},
   room:      {label:'Kamertemp',         ids:['sensor.thermostat_hc1_current_room_temperature','sensor.thermostat_hc1_currtemp'], re:/thermostat.*(room|curr)/},
   activity:  {label:'Compressor-modus',  ids:['sensor.boiler_compressor_activity']},
+  speed:     {label:'Compressortoerental (%)', ids:['sensor.boiler_compressor_speed']},
+  target_f:  {label:'Gevraagde aanvoer', ids:['sensor.thermostat_hc1_target_flow_temperature']},
+  sup_heat:  {label:'Warmte verwarming (kWh)', ids:['sensor.boiler_total_energy_supplied_heating']},
+  sup_dhw:   {label:'Warmte tapwater (kWh)',   ids:['sensor.boiler_dhw_total_energy_warm_supplied']},
+  con_heat:  {label:'Stroom compr. verwarming (kWh)', ids:['sensor.boiler_energy_consumption_compressor_heating']},
+  con_dhw:   {label:'Stroom compr. tapwater (kWh)',   ids:['sensor.boiler_dhw_energy_consumption_compressor']},
+  aux_heat:  {label:'Element verwarming (kWh)', ids:['sensor.boiler_aux_elec_heater_energy_consumption_heating']},
+  aux_dhw:   {label:'Element tapwater (kWh)',   ids:['sensor.boiler_dhw_aux_elec_heater_energy_consumption']},
+  last_err:  {label:'Laatste foutcode',  ids:['sensor.boiler_last_error_code']},
   heating:   {label:'Verwarmen actief',  ids:['binary_sensor.boiler_heating_active']},
   dhw:       {label:'SWW laden',         ids:['binary_sensor.boiler_dhw_charging']},
 };
@@ -220,7 +231,7 @@ function demo(){
     'sensor.boiler_compressor_activity':{state:'heating',value:null,ts:now},
     'binary_sensor.boiler_heating_active':{state:'on',value:null,ts:now},
     'binary_sensor.boiler_dhw_charging':{state:'off',value:null,ts:now},
-  }, today:{consumed_kwh:24, supplied_kwh:72, cop:3.0}};
+  }, today:{consumed_kwh:24, supplied_kwh:72, cop:3.0}, window:{hours:14, elec_w:1357, therm_w:4500, cop:3.32, cop_heating:3.32}};
 }
 let WEEK = [ // datum, buiten °C, COP verwarming, COP SWW, kWh stroom
   ['09-11',7.0,5.45,3.00,16],['10-11',3.3,3.42,2.60,29],['11-11',3.5,3.48,2.33,31],
@@ -247,12 +258,18 @@ function render(data){
   const tOut=val(r,'outside'), tF=val(r,'flow_t'), tR=val(r,'return_t');
   const dT = (tF!=null&&tR!=null) ? tF-tR : null;
   const flow = val(r,'flow_lpm');
-  let el = val(r,'elec_w');
+  // Voorkeur: gemiddelden uit de kWh-tellers over het venster (betrouwbaar);
+  // de losse sensoren lopen in hele kW / kWh-stappen en zijn kortstondig ruis.
+  const win = data.window || {};
+  const winOk = win.elec_w!=null && win.therm_w!=null;
+  let el = winOk ? win.elec_w : val(r,'elec_w');
   if (el!=null && el<20 && el>0) el = el*1000;               // kW-sensor → W
-  let th = val(r,'therm_kw'), thCalc=false;
+  let th = winOk ? win.therm_w/1000 : val(r,'therm_kw'), thCalc=false;
   if (th!=null && th>100) th = th/1000;                        // W-sensor → kW
   if (th==null && flow!=null && dT!=null){ th = flow/60*4.186*dT; thCalc=true; }
-  const cop = (th!=null && el>50) ? th*1000/el : null;
+  const copHeat = win.cop_heating ?? null;
+  const cop = winOk ? (copHeat ?? win.cop) : null;
+  const hrs = win.hours || 3;
   const act = r.activity ? String(r.activity.state).toLowerCase() : '';
   const dhwOn = isOn(r,'dhw') || act.includes('water');
   const heatOn = isOn(r,'heating') || act.includes('heat');
@@ -264,10 +281,13 @@ function render(data){
   // KPI's
   $('kCop').textContent = fmt(cop,2);
   $('kCop').style.color = cop==null?'':cop>=4?'var(--ok)':cop>=3?'var(--warn)':'var(--bad)';
-  $('kCopS').textContent = expCop ? `verwacht ≈ ${fmt(expCop,1)}` : '—';
+  $('kCopL').textContent = `COP ${copHeat!=null?'verwarming ':''}laatste ${hrs} u`;
+  $('kCopS').textContent = cop==null ? `te weinig kWh-stappen in ${hrs} u` : expCop ? `verwacht ≈ ${fmt(expCop,1)}` : '—';
+  $('kElS').textContent = winOk ? `gem. laatste ${hrs} u (kWh-teller)` : 'schatting laatste kWh-stap';
   $('kEl').textContent = el!=null ? fmt(el,0)+' W' : '—';
   $('kTh').textContent = th!=null ? fmt(th,2)+' kW' : '—';
-  $('kThS').textContent = thCalc ? 'berekend: debiet × ΔT × 4,186' : 'afgegeven warmte';
+  const thLive = val(r,'therm_kw');
+  $('kThS').textContent = thCalc ? 'berekend: debiet × ΔT × 4,186' : winOk ? `gem. ${hrs} u · sensor nu ${fmt(thLive,0)} kW` : 'sensor (hele kW)';
   $('kFlow').textContent = fmt(flow,1);
   $('kDt').textContent = dT!=null ? fmt(dT,1)+' K' : '—';
   $('kDtS').textContent = dT==null?'—': dT<3?'laag (veel debiet)': dT>7?'hoog (weinig debiet)':'binnen 3–7 K';
@@ -280,7 +300,8 @@ function render(data){
   $('tOut').textContent = tOut!=null ? fmt(tOut)+' °C' : '—';
   $('tFlowT').textContent = tF!=null ? fmt(tF)+' °C' : '—';
   $('tRetT').textContent = tR!=null ? fmt(tR)+' °C' : '—';
-  $('tMode').textContent = dhwOn ? 'Tapwater laden' : heatOn ? 'Ruimteverwarming' : running ? 'Actief' : 'Stand-by';
+  const spd = val(r,'speed');
+  $('tMode').textContent = (dhwOn ? 'Tapwater laden' : heatOn ? 'Ruimteverwarming' : running ? 'Actief' : 'Stand-by') + (spd!=null && running ? ` · ${fmt(spd,0)}%` : '');
   $('branchDhw').style.opacity = dhwOn ? 1 : .18;
   $('branchHeat').style.opacity = (heatOn && !dhwOn) ? 1 : .18;
   $('loop').style.stroke = (heatOn&&!dhwOn) ? 'var(--warm)' : '#4a5a7d';
@@ -325,7 +346,23 @@ function render(data){
   else if (ageMin>15){ b.style.display='block'; b.textContent=`Let op: nieuwste boiler-meting is ${fmt(ageMin,0)} min oud — EMS-ESP/MQTT mogelijk losgekoppeld.`; }
   else b.style.display='none';
 
-  renderAdvice({cop,expCop,dT,flow,tF,tOut,el,th,running,dhwOn,heatOn,tank,room,td,missing:Object.entries(r).filter(([,v])=>!v).map(([k])=>k)});
+  // Levensduur-COP per toepassing + aandeel elektrisch element
+  const sh=val(r,'sup_heat'), sd=val(r,'sup_dhw'), ch=val(r,'con_heat'), cd=val(r,'con_dhw'), ah=val(r,'aux_heat')||0, ad=val(r,'aux_dhw')||0;
+  const copH = sh&&ch ? sh/(ch+ah) : null, copD = sd&&cd ? sd/(cd+ad) : null;
+  const auxShare = cd ? ad/(cd+ad) : null;
+  const tsetV = val(r,'tank_set'), tgt = val(r,'target_f');
+  const col=v=>v==null?'':v>=4?'var(--ok)':v>=3?'var(--warn)':'var(--bad)';
+  const life = [
+    ['Boiler nu / setpoint', `${fmt(tank)} / ${fmt(tsetV,0)} °C`, tsetV>52?'var(--warn)':''],
+    ['COP tapwater (levensduur)', fmt(copD,2), col(copD)],
+    ['COP verwarming (levensduur)', fmt(copH,2), col(copH)],
+    ['Element-aandeel tapwaterstroom', auxShare!=null? fmt(100*auxShare,0)+' %':'—', auxShare>.05?'var(--warn)':''],
+    ['Gevraagde aanvoer (thermostaat)', tgt!=null? fmt(tgt,0)+' °C':'—', ''],
+    ['Laatste foutcode', r.last_err? r.last_err.state : '—', ''],
+  ];
+  $('life').innerHTML = life.map(([k,v,c])=>`<tr><td>${k}</td><td style="color:${c}">${v}</td></tr>`).join('');
+
+  renderAdvice({cop,tsetV,tgt,spd,copD,auxShare,hrs,expCop,dT,flow,tF,tOut,el,th,running,dhwOn,heatOn,tank,room,td,missing:Object.entries(r).filter(([,v])=>!v).map(([k])=>k)});
   renderMap(r);
 }
 
@@ -347,12 +384,17 @@ function renderAdvice(x){
     else add('ok','Aanvoertemperatuur passend',`${fmt(x.tF,0)} °C aanvoer is laag genoeg voor een goede COP bij deze buitentemperatuur.`);
   }
   if (x.dT!=null && x.running && !x.dhwOn){
-    if (x.dT<3) add('warn','ΔT laag',`${fmt(x.dT,1)} K: het debiet is hoger dan nodig. Een lagere pompstand of ΔT-regeling (doel 4–5 K) bespaart pompenergie; COP-effect is klein.`);
+    if (x.dT<0.5) add('info','ΔT ≈ 0 K','Er wordt nauwelijks warmte afgegeven: de compressor draait op minimum of de pomp circuleert alleen. Zegt nu weinig over het debiet.');
+    else if (x.dT<3) add('warn','ΔT laag',`${fmt(x.dT,1)} K: het debiet is hoger dan nodig. Een lagere pompstand of ΔT-regeling (doel 4–5 K) bespaart pompenergie; COP-effect is klein.`);
     else if (x.dT>7) add('warn','ΔT hoog',`${fmt(x.dT,1)} K: te weinig debiet (dichte groepen/vuil filter?). De WP moet dan hoger aanvoeren → lagere COP. Zet zoveel mogelijk groepen volledig open.`);
     else add('ok','ΔT in orde',`${fmt(x.dT,1)} K — debiet en afgifte zijn in balans.`);
   }
+  if (x.running && !x.dhwOn && x.tgt!=null && x.tF!=null && x.tF > x.tgt+1.5 && (x.spd==null || x.spd<=35))
+    add('warn','Pomp levert meer dan gevraagd',`Aanvoer ${fmt(x.tF,1)} °C tegen ${fmt(x.tgt,0)} °C gevraagd, op ${x.spd!=null?fmt(x.spd,0)+'%':'minimaal'} toerental. De compressor kan niet lager → pendelrisico. Overweeg grotere hysterese/minimale stilstandstijd, of de kamertemperatuur 0,5 °C lager.`);
+  if (x.tsetV!=null && x.tsetV>52)
+    add('warn',`Boiler-setpoint ${fmt(x.tsetV,0)} °C is hoog`,`Tapwater-COP over de levensduur is ${fmt(x.copD,2)}${x.auxShare!=null?` en ${fmt(100*x.auxShare,0)}% van de tapwaterstroom ging via het element`:''}. Zet het setpoint op 50 °C en laat de legionella-run wekelijks 's nachts lopen.`);
   if (x.dhwOn) add('info','Tapwater laden','Tijdens SWW-laden ligt de COP structureel lager (aanvoer 50–55 °C). Eerdere analyse: SWW-COP ≈ 2,9 vs ≈ 5,4 voor verwarmen. Laden rond het goedkoopste uur of PV-middagpiek scheelt het meest.');
-  else if (x.tank!=null && x.tank>52) add('info','Boiler warm',`${fmt(x.tank,0)} °C — een setpoint van 48–50 °C is meestal genoeg (met wekelijkse legionella-run) en verhoogt de SWW-COP.`);
+  else if (x.tank!=null && x.tank>52 && !(x.tsetV>52)) add('info','Boiler warm',`${fmt(x.tank,0)} °C — een setpoint van 48–50 °C is meestal genoeg (met wekelijkse legionella-run) en verhoogt de SWW-COP.`);
   if (x.td && x.td.cop!=null) add(x.td.cop>=4?'ok':x.td.cop>=3?'warn':'bad', `COP vandaag ${fmt(x.td.cop,2)}`, `${fmt(x.td.consumed_kwh,1)} kWh stroom → ${fmt(x.td.supplied_kwh,1)} kWh warmte (incl. tapwater).`);
   if (x.missing.includes('flow_lpm') && x.missing.includes('therm_kw')) add('bad','Geen debiet-/thermisch-sensor gevonden','Live COP is niet te berekenen. Zet de juiste entity_id in ROLES.flow_lpm of ROLES.therm_kw (zie Entiteiten-mapping).');
   $('advice').innerHTML = A.join('');

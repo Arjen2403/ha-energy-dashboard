@@ -34,6 +34,8 @@ _stale: dict = {}
 
 CONSUMED = "sensor.boiler_total_energy_consumption"
 SUPPLIED = "sensor.boiler_total_energy_supplied"
+SUP_HEAT = "sensor.boiler_total_energy_supplied_heating"
+CON_HEAT = "sensor.boiler_energy_consumption_compressor_heating"
 
 
 def _num(v):
@@ -46,6 +48,41 @@ def _num(v):
 def _midnight_ts() -> float:
     now = datetime.now(_TZ)
     return now.replace(hour=0, minute=0, second=0, microsecond=0).timestamp()
+
+
+WINDOW_H = 3
+
+
+def _counter_rate_w(conn, entity_id: str, since_ts: float):
+    """Gemiddeld vermogen (W) uit een kWh-teller met hele-kWh stappen.
+
+    Meet tussen de eerste en laatste *stap* binnen het venster, niet tussen de
+    venstergrenzen — zo valt de kwantisatiefout van ±1 kWh weg. Geeft
+    (watt, aantal_stappen) of (None, n) als er minder dan 2 stappen zijn.
+    """
+    rows = conn.execute(
+        """
+        SELECT s.state, s.last_updated_ts AS ts FROM states s
+        JOIN states_meta sm ON sm.metadata_id = s.metadata_id
+        WHERE sm.entity_id = ? AND s.last_updated_ts >= ?
+          AND s.state NOT IN ('unknown', 'unavailable', '')
+        ORDER BY s.last_updated_ts ASC
+        """,
+        (entity_id, since_ts),
+    ).fetchall()
+    steps = []
+    for r in rows:
+        v = _num(r["state"])
+        if v is None:
+            continue
+        if not steps or v != steps[-1][1]:
+            steps.append((r["ts"], v))
+    if len(steps) < 2:
+        return None, len(steps)
+    (t0, v0), (t1, v1) = steps[0], steps[-1]
+    if t1 <= t0 or v1 < v0:
+        return None, len(steps)
+    return (v1 - v0) / ((t1 - t0) / 3600.0) * 1000, len(steps)
 
 
 def _first_value_since(conn, entity_id: str, since_ts: float):
@@ -84,6 +121,11 @@ def get_schema_live():
             cons_mid = _first_value_since(conn, CONSUMED, mid)
             sup_mid = _first_value_since(conn, SUPPLIED, mid)
             elec_w = _query_heatpump_elec_w(conn)
+            since = time.time() - WINDOW_H * 3600
+            win_elec, n_e = _counter_rate_w(conn, CONSUMED, since)
+            win_th, n_t = _counter_rate_w(conn, SUPPLIED, since)
+            h_th, _ = _counter_rate_w(conn, SUP_HEAT, since)
+            h_el, _ = _counter_rate_w(conn, CON_HEAT, since)
 
         entities = {
             r["entity_id"]: {"state": r["state"], "value": _num(r["state"]), "ts": r["ts"]}
@@ -110,6 +152,15 @@ def get_schema_live():
             "generated_ts": now,
             "entities": entities,
             "today": {"consumed_kwh": cons_today, "supplied_kwh": sup_today, "cop": cop_today},
+            "window": {
+                "hours": WINDOW_H,
+                "elec_w": win_elec,
+                "therm_w": win_th,
+                "cop": (win_th / win_elec) if win_th and win_elec else None,
+                "steps_elec": n_e,
+                "steps_therm": n_t,
+                "cop_heating": (h_th / h_el) if h_th and h_el else None,
+            },
         }
         _cache["live"] = result
         _stale["live"] = result
