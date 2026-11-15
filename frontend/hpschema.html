@@ -182,6 +182,11 @@
       <ul class="advice" id="advice"></ul>
       <h2 style="margin-top:14px">Tapwater &amp; bijverwarming</h2>
       <table id="life"></table>
+      <div id="cycCard" style="display:none">
+        <h2 style="margin-top:14px">Compressor-cycli</h2>
+        <table id="cycTbl"></table>
+        <div style="color:var(--mut);font-size:11px;margin-top:4px">Richtlijn: max. 3 starts per uur en runs van minimaal 10 min. Bron: compressor-status (heating/hot water/off).</div>
+      </div>
       <div id="stoveCard" style="display:none">
         <h2 style="margin-top:14px">Houtkachel — laatste 30 dagen</h2>
         <table id="stoveTbl"></table>
@@ -396,14 +401,28 @@ function render(data){
     $('stoveCard').style.display='block';
   }
 
-  renderAdvice({stoveOn:!!st.stove_on, stoveSince:hm(st.since_ts), stoveReason:st.reason, cop,tsetV,tgt,spd,copD,auxShare,hrs,expCop,dT,flow,tF,tOut,el,th,running,dhwOn,heatOn,tank,room,td,missing:Object.entries(r).filter(([,v])=>!v).map(([k])=>k)});
+  // Compressor-cycli
+  const cy = data.cycling;
+  let pendel = null;
+  if (cy){
+    const row = (lbl,c)=>{
+      const bad = c.starts_per_h>3 || (c.avg_run_min!=null && c.avg_run_min<10 && c.starts>=3);
+      return `<tr><td>${lbl}</td><td style="color:${bad?'var(--bad)':'var(--ok)'}">${c.starts} starts (${fmt(c.starts_per_h,1)}/u)</td><td>gem. run ${c.avg_run_min!=null?fmt(c.avg_run_min,0)+' min':'—'}${c.short_runs?` · ${c.short_runs} kort`:''}</td></tr>`;
+    };
+    $('cycTbl').innerHTML = row('Laatste uur',cy['1h']) + row('Laatste 3 uur',cy['3h']) + row('Laatste 24 uur',cy['24h']);
+    $('cycCard').style.display='block';
+    const c3 = cy['3h'];
+    if (c3.starts_per_h>3 || (c3.avg_run_min!=null && c3.avg_run_min<10 && c3.starts>=3)) pendel = c3;
+  }
+
+  renderAdvice({pendel, stoveOn:!!st.stove_on, stoveSince:hm(st.since_ts), stoveReason:st.reason, cop,tsetV,tgt,spd,copD,auxShare,hrs,expCop,dT,flow,tF,tOut,el,th,running,dhwOn,heatOn,tank,room,td,missing:Object.entries(r).filter(([,v])=>!v).map(([k])=>k)});
   renderMap(r);
 }
 
 function renderAdvice(x){
   const A = [];
   const add=(cls,t,d)=>A.push(`<li class="${cls}"><b>${t}</b>${d}</li>`);
-  if (x.stoveOn) add('info',`Houtkachel brandt${x.stoveSince?' (sinds '+x.stoveSince+')':''}`,`${x.stoveReason?x.stoveReason[0].toUpperCase()+x.stoveReason.slice(1)+'. ':''}De warmtepomp draait nu op lage last; COP en stooklijn zijn tijdens kachelstook niet representatief. Tip: zet de thermostaat 1 °C lager zolang de kachel brandt, dan stopt de WP netjes in plaats van op minimum te pendelen.`);
+  if (x.stoveOn) add('info',`Houtkachel brandt${x.stoveSince?' (sinds '+x.stoveSince+')':''}`,`${x.stoveReason?x.stoveReason[0].toUpperCase()+x.stoveReason.slice(1)+'. ':''}De warmtepomp draait nu op lage last; COP en stooklijn zijn tijdens kachelstook niet representatief. Let op: de badkamers hangen aan dezelfde regeling. Verlaag het setpoint hooguit 0,5–1 °C en houd de compressor-cycli in de gaten; continu op minimum draaien is beter dan pendelen.`);
   if (x.stoveOn && x.running && !x.dhwOn){
     // COP-oordeel overslaan: lage-last bedrijf door kachel
   } else if (!x.running){
@@ -426,6 +445,7 @@ function renderAdvice(x){
     else if (x.dT>7) add('warn','ΔT hoog',`${fmt(x.dT,1)} K: te weinig debiet (dichte groepen/vuil filter?). De WP moet dan hoger aanvoeren → lagere COP. Zet zoveel mogelijk groepen volledig open.`);
     else add('ok','ΔT in orde',`${fmt(x.dT,1)} K — debiet en afgifte zijn in balans.`);
   }
+  if (x.pendel) add('bad',`Pendelen: ${fmt(x.pendel.starts_per_h,1)} starts/uur, runs gem. ${fmt(x.pendel.avg_run_min,0)} min`,`Over de laatste 3 uur ${x.pendel.starts} starts${x.pendel.short_runs?`, waarvan ${x.pendel.short_runs} korter dan 10 min`:''}. ${x.stoveOn?'Waarschijnlijk door de kachel: de woonkamer vraagt geen warmte meer. Zet het setpoint terug naar 20,5–21 °C zodat de WP continu op minimum draait. ':'Mogelijke oorzaken: setpoint/ruimte-invloed te laag, te weinig watervolume (groepen dicht) of een te kleine schakeldifferentie. '}Structureel: ruimte-invloed verlagen of minimale stilstandstijd ruimer laten zetten door de installateur.`);
   if (!x.stoveOn && x.running && !x.dhwOn && x.tgt!=null && x.tF!=null && x.tF > x.tgt+1.5 && (x.spd==null || x.spd<=35))
     add('warn','Pomp levert meer dan gevraagd',`Aanvoer ${fmt(x.tF,1)} °C tegen ${fmt(x.tgt,0)} °C gevraagd, op ${x.spd!=null?fmt(x.spd,0)+'%':'minimaal'} toerental. De compressor kan niet lager → pendelrisico. Overweeg grotere hysterese/minimale stilstandstijd, of de kamertemperatuur 0,5 °C lager.`);
   if (x.tsetV!=null && x.tsetV>52)

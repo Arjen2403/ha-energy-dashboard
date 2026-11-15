@@ -85,6 +85,73 @@ def _counter_rate_w(conn, entity_id: str, since_ts: float):
     return (v1 - v0) / ((t1 - t0) / 3600.0) * 1000, len(steps)
 
 
+ACTIVITY = "sensor.boiler_compressor_activity"
+SHORT_RUN_MIN = 10
+
+
+def _cycling(conn, now_ts: float) -> dict:
+    """Compressor-starts en looptijden uit sensor.boiler_compressor_activity.
+
+    Een start = overgang van 'off' (of iets anders dan heating/hot water)
+    naar 'heating' of 'hot water'. Wissel heating ↔ hot water telt niet als start.
+    """
+    since = now_ts - 25 * 3600
+    prev = conn.execute(
+        """
+        SELECT s.state FROM states s JOIN states_meta sm ON sm.metadata_id = s.metadata_id
+        WHERE sm.entity_id = ? AND s.last_updated_ts < ?
+        ORDER BY s.last_updated_ts DESC LIMIT 1
+        """,
+        (ACTIVITY, since),
+    ).fetchone()
+    rows = conn.execute(
+        """
+        SELECT s.state, s.last_updated_ts AS ts FROM states s
+        JOIN states_meta sm ON sm.metadata_id = s.metadata_id
+        WHERE sm.entity_id = ? AND s.last_updated_ts >= ?
+        ORDER BY s.last_updated_ts
+        """,
+        (ACTIVITY, since),
+    ).fetchall()
+
+    def running(state):
+        return str(state).lower() in ("heating", "hot water", "hot_water", "dhw")
+
+    was = running(prev["state"]) if prev else False
+    runs, start = [], (since if was else None)
+    for r in rows:
+        now_run = running(r["state"])
+        if r["state"] in ("unknown", "unavailable"):
+            continue
+        if now_run and not was:
+            start = r["ts"]
+        elif was and not now_run and start is not None:
+            runs.append((start, r["ts"]))
+            start = None
+        was = now_run
+    ongoing = start is not None
+    if ongoing:
+        runs.append((start, now_ts))
+
+    def stats(hours):
+        lo = now_ts - hours * 3600
+        starts = [a for a, _ in runs if a >= lo and a != since]
+        done = [(a, b) for a, b in runs if a >= lo and a != since and not (ongoing and b == now_ts)]
+        durs = [(b - a) / 60 for a, b in done]
+        return {
+            "starts": len(starts),
+            "starts_per_h": len(starts) / hours,
+            "avg_run_min": (sum(durs) / len(durs)) if durs else None,
+            "short_runs": sum(1 for d in durs if d < SHORT_RUN_MIN),
+        }
+
+    return {
+        "1h": stats(1), "3h": stats(3), "24h": stats(24),
+        "running_since_ts": start if ongoing else None,
+        "short_run_min": SHORT_RUN_MIN,
+    }
+
+
 def _first_value_since(conn, entity_id: str, since_ts: float):
     row = conn.execute(
         """
@@ -126,6 +193,7 @@ def get_schema_live():
             win_th, n_t = _counter_rate_w(conn, SUPPLIED, since)
             h_th, _ = _counter_rate_w(conn, SUP_HEAT, since)
             h_el, _ = _counter_rate_w(conn, CON_HEAT, since)
+            cycling = _cycling(conn, time.time())
 
         entities = {
             r["entity_id"]: {"state": r["state"], "value": _num(r["state"]), "ts": r["ts"]}
@@ -152,6 +220,7 @@ def get_schema_live():
             "generated_ts": now,
             "entities": entities,
             "today": {"consumed_kwh": cons_today, "supplied_kwh": sup_today, "cop": cop_today},
+            "cycling": cycling,
             "window": {
                 "hours": WINDOW_H,
                 "elec_w": win_elec,
