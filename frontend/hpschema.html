@@ -1,0 +1,388 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Warmtepomp — schema</title>
+<style>
+  :root{
+    --bg:#0f1420; --card:#171e2e; --card2:#1d2638; --line:#2a3550; --txt:#e6ebf5; --mut:#8a97b3;
+    --hot:#ff6b4a; --warm:#ffb347; --cold:#4aa3ff; --ok:#3ddc97; --warn:#ffcc4d; --bad:#ff5c7a;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--txt);font:14px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+  .wrap{max-width:1180px;margin:0 auto;padding:16px}
+  header{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:14px}
+  h1{font-size:20px;margin:0;font-weight:650}
+  .pill{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:999px;background:var(--card2);color:var(--mut);font-size:12px}
+  .dot{width:8px;height:8px;border-radius:50%;background:var(--mut)}
+  .dot.on{background:var(--ok);box-shadow:0 0 8px var(--ok)}
+  .dot.warn{background:var(--warn)}
+  .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:14px}
+  .kpi{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 14px}
+  .kpi .l{color:var(--mut);font-size:12px;text-transform:uppercase;letter-spacing:.04em}
+  .kpi .v{font-size:26px;font-weight:700;margin-top:2px;font-variant-numeric:tabular-nums}
+  .kpi .s{color:var(--mut);font-size:12px}
+  .grid{display:grid;grid-template-columns:2fr 1fr;gap:14px}
+  @media (max-width:900px){.grid{grid-template-columns:1fr}}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px}
+  .card h2{font-size:14px;margin:0 0 10px;color:var(--mut);font-weight:600;text-transform:uppercase;letter-spacing:.05em}
+  svg text{font-family:inherit}
+  .pipe{fill:none;stroke-width:7;stroke-linecap:round}
+  .flowanim{fill:none;stroke-width:3;stroke-dasharray:6 14;stroke-linecap:round;opacity:.9}
+  .running .flowanim{animation:flow 1.2s linear infinite}
+  @keyframes flow{to{stroke-dashoffset:-20}}
+  .fan{transform-box:fill-box;transform-origin:center}
+  .running .fan{animation:spin 1.4s linear infinite}
+  @keyframes spin{to{transform:rotate(360deg)}}
+  .advice{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+  .advice li{background:var(--card2);border-left:4px solid var(--mut);border-radius:8px;padding:9px 11px}
+  .advice li.ok{border-color:var(--ok)} .advice li.warn{border-color:var(--warn)} .advice li.bad{border-color:var(--bad)} .advice li.info{border-color:var(--cold)}
+  .advice b{display:block;margin-bottom:2px}
+  .gauge{display:flex;justify-content:center}
+  details{margin-top:14px} summary{cursor:pointer;color:var(--mut)}
+  table{width:100%;border-collapse:collapse;font-size:12px;margin-top:8px}
+  td{padding:4px 6px;border-bottom:1px solid var(--line)} td:first-child{color:var(--mut)}
+  .miss{color:var(--bad)}
+  .banner{background:#3a2f12;color:var(--warn);border:1px solid #6b5520;border-radius:10px;padding:8px 12px;margin-bottom:12px;display:none}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1><a href="/now.html" style="color:var(--mut);text-decoration:none">←</a> Nefit Enviline — live schema</h1>
+    <div style="display:flex;gap:8px;flex-wrap:wrap">
+      <span class="pill"><span class="dot" id="dotMode"></span><span id="txtMode">—</span></span>
+      <span class="pill" id="txtUpdated">—</span>
+    </div>
+  </header>
+  <div class="banner" id="banner"></div>
+
+  <div class="kpis">
+    <div class="kpi"><div class="l">COP live</div><div class="v" id="kCop">—</div><div class="s" id="kCopS">—</div></div>
+    <div class="kpi"><div class="l">Elektrisch</div><div class="v" id="kEl">—</div><div class="s">opgenomen vermogen</div></div>
+    <div class="kpi"><div class="l">Thermisch</div><div class="v" id="kTh">—</div><div class="s" id="kThS">afgegeven warmte</div></div>
+    <div class="kpi"><div class="l">Debiet</div><div class="v" id="kFlow">—</div><div class="s">l/min</div></div>
+    <div class="kpi"><div class="l">ΔT aanvoer/retour</div><div class="v" id="kDt">—</div><div class="s" id="kDtS">—</div></div>
+    <div class="kpi"><div class="l">COP vandaag</div><div class="v" id="kCopDay">—</div><div class="s" id="kCopDayS">—</div></div>
+  </div>
+
+  <div class="grid">
+    <div class="card" id="schemaCard">
+      <h2>Systeemschema</h2>
+      <svg viewBox="0 0 760 430" width="100%" id="schema">
+        <defs>
+          <linearGradient id="tankGrad" x1="0" y1="1" x2="0" y2="0">
+            <stop offset="0" stop-color="#4aa3ff"/><stop id="tankStop" offset="0.6" stop-color="#ff6b4a"/>
+          </linearGradient>
+        </defs>
+
+        <!-- Buitenlucht -->
+        <g transform="translate(20,150)">
+          <text x="0" y="-12" fill="#8a97b3" font-size="12">BUITENLUCHT</text>
+          <path d="M0 20 q20 -14 40 0 t40 0 M0 45 q20 -14 40 0 t40 0 M0 70 q20 -14 40 0 t40 0" stroke="#4aa3ff" stroke-width="2.5" fill="none" opacity=".7"/>
+          <text x="0" y="110" fill="#e6ebf5" font-size="26" font-weight="700" id="tOut">—</text>
+        </g>
+
+        <!-- Warmtepomp -->
+        <g transform="translate(120,110)">
+          <rect width="150" height="170" rx="14" fill="#1d2638" stroke="#2a3550" stroke-width="2"/>
+          <circle cx="75" cy="68" r="44" fill="#141b29" stroke="#2a3550" stroke-width="2"/>
+          <g class="fan">
+            <path d="M75 68 L75 30 A16 16 0 0 1 95 50 Z M75 68 L113 68 A16 16 0 0 1 93 88 Z M75 68 L75 106 A16 16 0 0 1 55 86 Z M75 68 L37 68 A16 16 0 0 1 57 48 Z" fill="#4a5a7d"/>
+            <circle cx="75" cy="68" r="6" fill="#8a97b3"/>
+          </g>
+          <text x="75" y="134" text-anchor="middle" fill="#e6ebf5" font-size="13" font-weight="600">Warmtepomp</text>
+          <text x="75" y="154" text-anchor="middle" fill="#8a97b3" font-size="12" id="tMode">—</text>
+        </g>
+
+        <!-- Leidingen: aanvoer (boven) & retour (onder) -->
+        <path class="pipe" d="M270 150 H360" stroke="#ff6b4a"/>
+        <path class="pipe" d="M270 240 H360" stroke="#4aa3ff"/>
+        <path class="flowanim" d="M270 150 H360" stroke="#ffd2c6"/>
+        <path class="flowanim" d="M360 240 H270" stroke="#cfe6ff"/>
+        <text x="282" y="138" fill="#ff6b4a" font-size="13" font-weight="700" id="tFlowT">—</text>
+        <text x="282" y="268" fill="#4aa3ff" font-size="13" font-weight="700" id="tRetT">—</text>
+
+        <!-- 3-wegklep -->
+        <g transform="translate(372,150)">
+          <polygon points="-12,-12 12,0 -12,12" fill="#2a3550" stroke="#8a97b3"/>
+          <polygon points="12,-12 -12,0 12,12" fill="#2a3550" stroke="#8a97b3"/>
+          <text x="0" y="-20" text-anchor="middle" fill="#8a97b3" font-size="11">3-wegklep</text>
+        </g>
+
+        <!-- Tak naar boiler (omhoog) -->
+        <g id="branchDhw">
+          <path class="pipe" d="M372 138 V60 H470" stroke="#ff6b4a"/>
+          <path class="pipe" d="M360 240 V255 H340 V70 H470" stroke="#4aa3ff" opacity=".0"/>
+          <path class="flowanim" d="M372 138 V60 H470" stroke="#ffd2c6"/>
+        </g>
+        <!-- Tak naar verwarming (rechtdoor) -->
+        <g id="branchHeat">
+          <path class="pipe" d="M384 150 H470" stroke="#ff6b4a"/>
+          <path class="pipe" d="M360 240 H470" stroke="#4aa3ff"/>
+          <path class="flowanim" d="M384 150 H470" stroke="#ffd2c6"/>
+          <path class="flowanim" d="M470 240 H360" stroke="#cfe6ff"/>
+        </g>
+
+        <!-- Boiler -->
+        <g transform="translate(470,18)">
+          <rect x="0" y="0" width="70" height="104" rx="30" fill="url(#tankGrad)" opacity=".85" stroke="#2a3550" stroke-width="2"/>
+          <text x="84" y="22" fill="#8a97b3" font-size="12">BOILER (SWW)</text>
+          <text x="84" y="50" fill="#e6ebf5" font-size="24" font-weight="700" id="tTank">—</text>
+          <text x="84" y="70" fill="#8a97b3" font-size="12" id="tTankS">—</text>
+          <text x="84" y="90" fill="#8a97b3" font-size="12" id="tTap">—</text>
+        </g>
+
+        <!-- Verwarmingsgroep (vloerverwarming) -->
+        <g transform="translate(470,140)">
+          <rect width="110" height="110" rx="10" fill="#1d2638" stroke="#2a3550" stroke-width="2"/>
+          <path d="M15 22 H95 V38 H15 V54 H95 V70 H15 V86 H95" fill="none" stroke="#ffb347" stroke-width="3" id="loop"/>
+          <text x="55" y="128" text-anchor="middle" fill="#8a97b3" font-size="12">VERWARMINGSGROEP</text>
+        </g>
+        <path class="pipe" d="M580 195 H620" stroke="#ffb347"/>
+
+        <!-- Woning -->
+        <g transform="translate(620,120)">
+          <polygon points="0,60 65,5 130,60" fill="#232d44" stroke="#8a97b3" stroke-width="2"/>
+          <rect x="12" y="60" width="106" height="110" fill="#1d2638" stroke="#8a97b3" stroke-width="2"/>
+          <text x="65" y="100" text-anchor="middle" fill="#8a97b3" font-size="12">WONING</text>
+          <text x="65" y="132" text-anchor="middle" fill="#e6ebf5" font-size="24" font-weight="700" id="tRoom">—</text>
+          <text x="65" y="152" text-anchor="middle" fill="#8a97b3" font-size="11" id="tRoomS">kamertemp.</text>
+        </g>
+
+        <!-- Onderbalk: energiebalans -->
+        <g transform="translate(120,320)">
+          <text x="0" y="0" fill="#8a97b3" font-size="12">ENERGIEBALANS</text>
+          <rect x="0" y="12" width="600" height="22" rx="6" fill="#141b29"/>
+          <rect x="0" y="12" width="0" height="22" rx="6" fill="#4aa3ff" id="barEl"/>
+          <rect x="0" y="12" width="0" height="22" rx="0" fill="#3ddc97" id="barAir"/>
+          <text x="0" y="56" fill="#4aa3ff" font-size="12" id="tBarEl">elektrisch —</text>
+          <text x="600" y="56" text-anchor="end" fill="#3ddc97" font-size="12" id="tBarAir">uit buitenlucht —</text>
+          <text x="300" y="80" text-anchor="middle" fill="#8a97b3" font-size="11">= totale warmte naar huis/boiler</text>
+        </g>
+      </svg>
+    </div>
+
+    <div class="card">
+      <h2>COP & analyse</h2>
+      <div class="gauge"><svg viewBox="0 0 200 120" width="220">
+        <path d="M20 100 A80 80 0 0 1 180 100" fill="none" stroke="#2a3550" stroke-width="16" stroke-linecap="round"/>
+        <path d="M20 100 A80 80 0 0 1 180 100" fill="none" stroke="#3ddc97" stroke-width="16" stroke-linecap="round" id="gArc" stroke-dasharray="0 400"/>
+        <text x="100" y="88" text-anchor="middle" fill="#e6ebf5" font-size="30" font-weight="700" id="gVal">—</text>
+        <text x="100" y="110" text-anchor="middle" fill="#8a97b3" font-size="11" id="gExp">verwacht —</text>
+      </svg></div>
+      <ul class="advice" id="advice"></ul>
+      <h2 style="margin-top:14px">Afgelopen 7 dagen</h2>
+      <table id="week"></table>
+      <div class="s" style="color:var(--mut);font-size:11px;margin-top:4px">laatste dag = vandaag tot nu · tellers lopen in hele kWh, dus de dag-COP is ±10–15% nauwkeurig</div>
+      <details>
+        <summary>Entiteiten-mapping</summary>
+        <table id="mapTable"></table>
+      </details>
+    </div>
+  </div>
+</div>
+
+<script>
+/* ---------- CONFIG: rol → kandidaat-entiteiten (eerste die bestaat wint) ---------- */
+// LET OP: EMS-ESP levert aanvoer/retour omgewisseld → bewust gekruist gemapt.
+const ROLES = {
+  outside:   {label:'Buitentemp',        ids:['sensor.boiler_outside_temperature']},
+  flow_t:    {label:'Aanvoer (°C)',      ids:['sensor.boiler_return_temperature']},
+  return_t:  {label:'Retour (°C)',       ids:['sensor.boiler_current_flow_temperature']},
+  tank:      {label:'Boiler (°C)',       ids:['sensor.boiler_dhw_current_intern_temperature']},
+  tank_set:  {label:'Boiler setpoint',   ids:['sensor.boiler_dhw_set_temperature']},
+  tap:       {label:'Tapdebiet',         ids:['sensor.boiler_dhw_current_tap_water_flow']},
+  elec_w:    {label:'Elektrisch (W)',    ids:['derived.heatpump_elec_w'], re:/(curr.*power|power.*consum)/},   // afgeleid uit kWh-teller (zie overview.py)
+  therm_kw:  {label:'Thermisch (kW)',    ids:['sensor.boiler_compressor_power_output'], re:/(thermal|heat_?output|supplied_power)/},  // = thermisch, niet elektrisch
+  flow_lpm:  {label:'Debiet (l/min)',    ids:['sensor.boiler_flow_rate','sensor.boiler_hpflowrate','sensor.boiler_heating_flow'], re:/(flow_?rate|debiet|circ.*flow)/, notRe:/tap/},
+  room:      {label:'Kamertemp',         ids:['sensor.thermostat_hc1_current_room_temperature','sensor.thermostat_hc1_currtemp'], re:/thermostat.*(room|curr)/},
+  activity:  {label:'Compressor-modus',  ids:['sensor.boiler_compressor_activity']},
+  heating:   {label:'Verwarmen actief',  ids:['binary_sensor.boiler_heating_active']},
+  dhw:       {label:'SWW laden',         ids:['binary_sensor.boiler_dhw_charging']},
+};
+const API = '/api/heatpump/schema/live';
+const REFRESH_MS = 30000;
+
+/* ---------- Demo-data (als de backend niet bereikbaar is) ---------- */
+/* Momentopname zo 15-11-2026 14:43 uit /api/heatpump/status/live, /api/overview en /api/heatpump?range=7d.
+   Status = live; temperaturen en vermogens = gemiddelden vandaag (00:00–14:00 UTC, verwarming). */
+const SNAPSHOT_TS = Date.parse('2026-11-15T13:43:03Z')/1000;
+function demo(){
+  const now = SNAPSHOT_TS, e = (s)=>({state:String(s),value:+s,ts:now});
+  return {generated_ts:now, demo:true, snapshot:true, entities:{
+    'sensor.boiler_outside_temperature':e(1.8),
+    'sensor.boiler_return_temperature':e(31.2),          // = aanvoer (EMS-ESP swap)
+    'sensor.boiler_current_flow_temperature':e(29.6),    // = retour
+    'derived.heatpump_elec_w':e(1357),                   // 19 kWh / 14 h verwarming
+    'sensor.boiler_compressor_power_output':e(4.5),      // 63 kWh / 14 h verwarming
+    'sensor.boiler_compressor_activity':{state:'heating',value:null,ts:now},
+    'binary_sensor.boiler_heating_active':{state:'on',value:null,ts:now},
+    'binary_sensor.boiler_dhw_charging':{state:'off',value:null,ts:now},
+  }, today:{consumed_kwh:24, supplied_kwh:72, cop:3.0}};
+}
+let WEEK = [ // datum, buiten °C, COP verwarming, COP SWW, kWh stroom
+  ['09-11',7.0,5.45,3.00,16],['10-11',3.3,3.42,2.60,29],['11-11',3.5,3.48,2.33,31],
+  ['12-11',5.1,3.53,2.50,18],['13-11',6.4,4.58,2.60,17],['14-11',5.5,4.25,2.57,19],['15-11*',1.8,3.32,2.25,24]];
+
+/* ---------- Helpers ---------- */
+const $ = id => document.getElementById(id);
+const fmt = (v,d=1) => v==null||isNaN(v) ? '—' : v.toLocaleString('nl-NL',{minimumFractionDigits:d,maximumFractionDigits:d});
+function resolve(ents){
+  const keys = Object.keys(ents), out = {};
+  for (const [role,cfg] of Object.entries(ROLES)){
+    let id = cfg.ids.find(i => i in ents);
+    if (!id && cfg.re) id = keys.find(k => cfg.re.test(k) && !(cfg.notRe && cfg.notRe.test(k)) && ents[k].value!=null);
+    out[role] = id ? {id, ...ents[id]} : null;
+  }
+  return out;
+}
+const val = (r,k) => r[k] ? r[k].value : null;
+const isOn = (r,k) => r[k] && ['on','true','1'].includes(String(r[k].state).toLowerCase());
+
+/* ---------- Render ---------- */
+function render(data){
+  const r = resolve(data.entities||{});
+  const tOut=val(r,'outside'), tF=val(r,'flow_t'), tR=val(r,'return_t');
+  const dT = (tF!=null&&tR!=null) ? tF-tR : null;
+  const flow = val(r,'flow_lpm');
+  let el = val(r,'elec_w');
+  if (el!=null && el<20 && el>0) el = el*1000;               // kW-sensor → W
+  let th = val(r,'therm_kw'), thCalc=false;
+  if (th!=null && th>100) th = th/1000;                        // W-sensor → kW
+  if (th==null && flow!=null && dT!=null){ th = flow/60*4.186*dT; thCalc=true; }
+  const cop = (th!=null && el>50) ? th*1000/el : null;
+  const act = r.activity ? String(r.activity.state).toLowerCase() : '';
+  const dhwOn = isOn(r,'dhw') || act.includes('water');
+  const heatOn = isOn(r,'heating') || act.includes('heat');
+  const running = (el||0) > 80 || dhwOn || heatOn;
+
+  // verwachte COP: 40% van Carnot (lucht-water, praktijkwaarde)
+  const expCop = (tF!=null&&tOut!=null&&tF-tOut>5) ? 0.40*(tF+273.15)/(tF-tOut) : null;
+
+  // KPI's
+  $('kCop').textContent = fmt(cop,2);
+  $('kCop').style.color = cop==null?'':cop>=4?'var(--ok)':cop>=3?'var(--warn)':'var(--bad)';
+  $('kCopS').textContent = expCop ? `verwacht ≈ ${fmt(expCop,1)}` : '—';
+  $('kEl').textContent = el!=null ? fmt(el,0)+' W' : '—';
+  $('kTh').textContent = th!=null ? fmt(th,2)+' kW' : '—';
+  $('kThS').textContent = thCalc ? 'berekend: debiet × ΔT × 4,186' : 'afgegeven warmte';
+  $('kFlow').textContent = fmt(flow,1);
+  $('kDt').textContent = dT!=null ? fmt(dT,1)+' K' : '—';
+  $('kDtS').textContent = dT==null?'—': dT<3?'laag (veel debiet)': dT>7?'hoog (weinig debiet)':'binnen 3–7 K';
+  const td = data.today||{};
+  $('kCopDay').textContent = fmt(td.cop,2);
+  $('kCopDayS').textContent = td.consumed_kwh!=null ? `${fmt(td.consumed_kwh,1)} → ${fmt(td.supplied_kwh,1)} kWh` : '—';
+
+  // Schema
+  $('schemaCard').classList.toggle('running', running);
+  $('tOut').textContent = tOut!=null ? fmt(tOut)+' °C' : '—';
+  $('tFlowT').textContent = tF!=null ? fmt(tF)+' °C' : '—';
+  $('tRetT').textContent = tR!=null ? fmt(tR)+' °C' : '—';
+  $('tMode').textContent = dhwOn ? 'Tapwater laden' : heatOn ? 'Ruimteverwarming' : running ? 'Actief' : 'Stand-by';
+  $('branchDhw').style.opacity = dhwOn ? 1 : .18;
+  $('branchHeat').style.opacity = (heatOn && !dhwOn) ? 1 : .18;
+  $('loop').style.stroke = (heatOn&&!dhwOn) ? 'var(--warm)' : '#4a5a7d';
+  const tank = val(r,'tank'), tset = val(r,'tank_set'), tap = val(r,'tap');
+  $('tTank').textContent = tank!=null ? fmt(tank)+' °C' : '—';
+  $('tTankS').textContent = tset ? `setpoint ${fmt(tset,0)} °C` : (dhwOn?'laden…':'niet aan het laden');
+  $('tTap').textContent = tap ? `tappen: ${fmt(tap,1)} l/min` : '';
+  $('tankStop').setAttribute('offset', tank!=null ? Math.max(.05,Math.min(.95,1-(tank-20)/40)) : .6);
+  const room = val(r,'room');
+  $('tRoom').textContent = room!=null ? fmt(room)+' °C' : '—';
+  $('tRoomS').textContent = room!=null ? 'kamertemp.' : 'geen thermostaat-sensor';
+
+  // Energiebalans-balk
+  if (th && el){
+    const tot = th*1000, wEl = Math.min(600, 600*el/tot);
+    $('barEl').setAttribute('width', wEl); $('barAir').setAttribute('x', wEl); $('barAir').setAttribute('width', 600-wEl);
+    $('tBarEl').textContent = `elektrisch ${fmt(el/1000,2)} kW (${fmt(100*el/tot,0)}%)`;
+    $('tBarAir').textContent = `uit buitenlucht ${fmt(th-el/1000,2)} kW (${fmt(100-100*el/tot,0)}%)`;
+  } else { $('barEl').setAttribute('width',0); $('barAir').setAttribute('width',0); $('tBarEl').textContent='elektrisch —'; $('tBarAir').textContent='uit buitenlucht —'; }
+
+  // Gauge (0–7)
+  const g = cop!=null ? Math.min(cop,7)/7 : 0;
+  $('gArc').setAttribute('stroke-dasharray', `${(g*251).toFixed(1)} 400`);
+  $('gArc').setAttribute('stroke', cop==null?'#2a3550':cop>=4?'#3ddc97':cop>=3?'#ffcc4d':'#ff5c7a');
+  $('gVal').textContent = fmt(cop,2);
+  $('gExp').textContent = expCop ? `verwacht ≈ ${fmt(expCop,1)} bij ${fmt(tF,0)}/${fmt(tOut,0)} °C` : 'verwacht —';
+
+  // Status
+  const ages = Object.values(r).filter(Boolean).map(x=>x.ts).filter(Boolean);
+  const newest = ages.length ? Math.max(...ages) : null;
+  const ageMin = newest ? (Date.now()/1000-newest)/60 : null;
+  $('dotMode').className = 'dot ' + (data.demo?'warn': running?'on':'');
+  $('txtMode').textContent = data.snapshot ? 'Momentopname · verwarmt' : data.demo ? 'Demo-data' : running ? 'Draait' : 'Stand-by';
+  if (data.snapshot){ $('kCopS').textContent += ' · verwarming, gem. vandaag'; $('kThS').textContent='gem. vandaag (verwarming)'; }
+  $('week').innerHTML = '<tr><td>Dag</td><td>Buiten</td><td>COP verw.</td><td>COP SWW</td><td>kWh</td></tr>' + WEEK.map(w=>{
+    const c=v=>v>=4?'var(--ok)':v>=3?'var(--warn)':'var(--bad)';
+    return `<tr><td>${w[0]}</td><td>${fmt(w[1])} °C</td><td style="color:${c(w[2])}">${fmt(w[2],2)}</td><td style="color:${c(w[3])}">${fmt(w[3],2)}</td><td>${w[4]}</td></tr>`;}).join('');
+  $('txtUpdated').textContent = newest ? 'laatste meting ' + new Date(newest*1000).toLocaleTimeString('nl-NL',{hour:'2-digit',minute:'2-digit'}) : '—';
+  const b = $('banner');
+  if (data.snapshot){ b.style.display='block'; b.textContent='Momentopname zo 15-11 14:43. Status (verwarmen sinds 12:45) is live; temperaturen, vermogens en COP zijn gemiddelden van vandaag bij 1,8 °C buiten (nu 5,4 °C). Debiet ontbreekt: geen sensor beschikbaar.'; }
+  else if (data.demo){ b.style.display='block'; b.textContent='Backend niet bereikbaar — dit zijn voorbeeldwaarden. Open de pagina via de add-on (…:8099/hpschema.html) voor live data.'; }
+  else if (ageMin>15){ b.style.display='block'; b.textContent=`Let op: nieuwste boiler-meting is ${fmt(ageMin,0)} min oud — EMS-ESP/MQTT mogelijk losgekoppeld.`; }
+  else b.style.display='none';
+
+  renderAdvice({cop,expCop,dT,flow,tF,tOut,el,th,running,dhwOn,heatOn,tank,room,td,missing:Object.entries(r).filter(([,v])=>!v).map(([k])=>k)});
+  renderMap(r);
+}
+
+function renderAdvice(x){
+  const A = [];
+  const add=(cls,t,d)=>A.push(`<li class="${cls}"><b>${t}</b>${d}</li>`);
+  if (!x.running){
+    add('info','Warmtepomp staat stil','Geen live COP mogelijk. Kijk naar COP vandaag en de aanvoer-stooklijn bij de volgende run.');
+  } else if (x.cop!=null && x.expCop){
+    const ratio = x.cop/x.expCop;
+    if (ratio>=.9) add('ok',`Efficiëntie goed (${Math.round(ratio*100)}% van verwacht)`,`COP ${fmt(x.cop,2)} past bij ${fmt(x.tF,0)} °C aanvoer en ${fmt(x.tOut,0)} °C buiten.`);
+    else if (ratio>=.7) add('warn',`Efficiëntie matig (${Math.round(ratio*100)}% van verwacht)`,'Mogelijk opstart/korte cyclus, ontdooien, of een te hoge aanvoertemperatuur. Controleer na 15 min stabiel draaien opnieuw.');
+    else add('bad',`Efficiëntie laag (${Math.round(ratio*100)}% van verwacht)`,'Wijst op ontdooicyclus, pendelen (veel korte starts) of een meetfout in het vermogen. Check de compressor-starts per uur.');
+  }
+  if (x.heatOn && !x.dhwOn && x.tF!=null && x.tOut!=null){
+    // vuistregel vloerverwarming: ~ 20 + 0.6*(20-Tbuiten) ⇒ 35 °C bij -5
+    const target = 20 + 0.6*(20 - x.tOut);
+    if (x.tF > target+3) add('warn','Stooklijn mogelijk te hoog',`Aanvoer ${fmt(x.tF,0)} °C bij ${fmt(x.tOut,0)} °C buiten; voor vloerverwarming is ≈${fmt(target,0)} °C vaak genoeg. Elke graad lager ≈ 2–3% COP winst. Verlaag het eindpunt van de stooklijn 1–2 K en kijk of het comfortabel blijft.`);
+    else add('ok','Aanvoertemperatuur passend',`${fmt(x.tF,0)} °C aanvoer is laag genoeg voor een goede COP bij deze buitentemperatuur.`);
+  }
+  if (x.dT!=null && x.running && !x.dhwOn){
+    if (x.dT<3) add('warn','ΔT laag',`${fmt(x.dT,1)} K: het debiet is hoger dan nodig. Een lagere pompstand of ΔT-regeling (doel 4–5 K) bespaart pompenergie; COP-effect is klein.`);
+    else if (x.dT>7) add('warn','ΔT hoog',`${fmt(x.dT,1)} K: te weinig debiet (dichte groepen/vuil filter?). De WP moet dan hoger aanvoeren → lagere COP. Zet zoveel mogelijk groepen volledig open.`);
+    else add('ok','ΔT in orde',`${fmt(x.dT,1)} K — debiet en afgifte zijn in balans.`);
+  }
+  if (x.dhwOn) add('info','Tapwater laden','Tijdens SWW-laden ligt de COP structureel lager (aanvoer 50–55 °C). Eerdere analyse: SWW-COP ≈ 2,9 vs ≈ 5,4 voor verwarmen. Laden rond het goedkoopste uur of PV-middagpiek scheelt het meest.');
+  else if (x.tank!=null && x.tank>52) add('info','Boiler warm',`${fmt(x.tank,0)} °C — een setpoint van 48–50 °C is meestal genoeg (met wekelijkse legionella-run) en verhoogt de SWW-COP.`);
+  if (x.td && x.td.cop!=null) add(x.td.cop>=4?'ok':x.td.cop>=3?'warn':'bad', `COP vandaag ${fmt(x.td.cop,2)}`, `${fmt(x.td.consumed_kwh,1)} kWh stroom → ${fmt(x.td.supplied_kwh,1)} kWh warmte (incl. tapwater).`);
+  if (x.missing.includes('flow_lpm') && x.missing.includes('therm_kw')) add('bad','Geen debiet-/thermisch-sensor gevonden','Live COP is niet te berekenen. Zet de juiste entity_id in ROLES.flow_lpm of ROLES.therm_kw (zie Entiteiten-mapping).');
+  $('advice').innerHTML = A.join('');
+}
+
+function renderMap(r){
+  $('mapTable').innerHTML = Object.entries(ROLES).map(([k,c])=>{
+    const v=r[k];
+    return `<tr><td>${c.label}</td><td>${v?`<code>${v.id}</code>`:'<span class="miss">niet gevonden</span>'}</td><td>${v?v.state:''}</td></tr>`;
+  }).join('');
+}
+
+async function loadWeek(){
+  try{
+    const r = await fetch('/api/heatpump?range=7d',{cache:'no-store'});
+    if(!r.ok) return;
+    const d = await r.json();
+    WEEK = (d.days||[]).slice(-7).map(x=>[x.date.slice(8,10)+'-'+x.date.slice(5,7), x.avg_outside_temp_c, x.cop_heating, x.cop_dhw, x.consumption_total_kwh]);
+  }catch(e){}
+}
+async function load(){
+  try{
+    const res = await fetch(API,{cache:'no-store'});
+    if(!res.ok) throw new Error(res.status);
+    const data = await res.json();
+    await loadWeek();
+    render(data);
+  }catch(e){ render(demo()); }
+}
+load(); setInterval(load, REFRESH_MS);
+</script>
+</body>
+</html>

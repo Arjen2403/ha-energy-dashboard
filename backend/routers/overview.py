@@ -84,13 +84,16 @@ def _query_latest_states(conn, entity_ids: list[str]) -> dict:
 
 
 def _query_heatpump_elec_w(conn) -> Optional[float]:
-    """Derive instantaneous electrical power (W) from the cumulative kWh counter.
+    """Schat het elektrisch vermogen (W) uit de cumulatieve kWh-teller.
 
-    Takes the oldest and newest readings of boiler_total_energy_consumption over
-    the last 15 minutes and computes delta_kWh / delta_h * 1000 = W.
-    Returns None when the pump is off (no state change) or data is insufficient.
+    De Nefit-teller loopt in hele kWh-stappen. Een vast venster van 15 min bevat
+    daardoor meestal maar één state (HA logt alleen wijzigingen) → altijd None.
+    Daarom: neem de twee laatste stappen van de teller en deel de kWh-sprong door
+    de tijd ertussen. Als het sinds de laatste stap langer duurt dan die vorige
+    interval, daalt het vermogen dus → gebruik de langste van beide tijden.
+    Geen stap in de laatste 2 uur → 0 W (pomp staat stil).
     """
-    now_ts = int(datetime.now(timezone.utc).timestamp())
+    now_ts = datetime.now(timezone.utc).timestamp()
     rows = conn.execute(
         """
         SELECT s.state, s.last_updated_ts AS ts
@@ -99,22 +102,37 @@ def _query_heatpump_elec_w(conn) -> Optional[float]:
         WHERE sm.entity_id = 'sensor.boiler_total_energy_consumption'
           AND s.last_updated_ts >= ?
           AND s.state NOT IN ('unknown', 'unavailable', '')
-        ORDER BY s.last_updated_ts
+        ORDER BY s.last_updated_ts DESC
+        LIMIT 20
         """,
-        (now_ts - 15 * 60,),
+        (now_ts - 6 * 3600,),
     ).fetchall()
 
-    if len(rows) < 2:
+    steps = []  # (ts, kwh) van elke echte waarde-wijziging, nieuwste eerst
+    for r in rows:
+        try:
+            v = float(r["state"])
+        except (TypeError, ValueError):
+            continue
+        if not steps or v != steps[-1][1]:
+            steps.append((r["ts"], v))
+        if len(steps) >= 2:
+            break
+
+    if not steps:
         return None
-    try:
-        kwh_old = float(rows[0]["state"])
-        kwh_new = float(rows[-1]["state"])
-        dt_h = (rows[-1]["ts"] - rows[0]["ts"]) / 3600.0
-        if dt_h <= 0:
-            return None
-        return max(0.0, (kwh_new - kwh_old) / dt_h * 1000)
-    except (TypeError, ValueError):
+    if now_ts - steps[0][0] > 2 * 3600:
+        return 0.0
+    if len(steps) < 2:
         return None
+    (t_new, kwh_new), (t_old, kwh_old) = steps[0], steps[1]
+    dkwh = kwh_new - kwh_old
+    if dkwh <= 0:
+        return None
+    dt_h = max(t_new - t_old, now_ts - t_new) / 3600.0
+    if dt_h <= 0:
+        return None
+    return dkwh / dt_h * 1000
 
 
 def _query_6h_trend(conn) -> list[TrendPoint]:

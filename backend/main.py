@@ -2,7 +2,7 @@
 from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
 
-from .routers import costs, flows, grid, heatpump, hp_status, meta, overview, solar, strategy
+from .routers import costs, flows, grid, heatpump, hp_live, hp_status, meta, overview, solar, strategy
 
 app = FastAPI(
     title="HA Energy Dashboard",
@@ -19,5 +19,6 @@ app.include_router(hp_status.router, prefix="/api")
 app.include_router(solar.router, prefix="/api")
 app.include_router(strategy.router, prefix="/api")
 app.include_router(grid.router, prefix="/api")
+app.include_router(hp_live.router, prefix="/api")
 
 app.mount("/", StaticFiles(directory="frontend", html=True), name="frontend")
