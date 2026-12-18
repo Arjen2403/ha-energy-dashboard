@@ -37,21 +37,26 @@
 
     <h1 class="text-2xl font-bold mb-2">Strategie &mdash; wat na 2027?</h1>
     <p class="text-sm text-gray-600 mb-6 max-w-3xl">
-        Vergelijkt vier scenario's op je werkelijke historische data:
-        huidig (saldering 1:1) als referentie, raw na-2027 (geen saldering),
-        post-2027 met PV-curtailment bij negatieve spot, en post-2027 met
-        een batterij. Vaste kosten/dag (-0,19) zitten in alle scenario's gelijk.
+        Rekent je werkelijke verbruik in de gekozen periode door alsof het 2027 is:
+        zonder saldering, met energiebelasting en Enexis-netbeheer 2027.
+        Vier scenario's: 2026 (dynamisch + saldering) als referentie, Essent 1 jaar vast
+        (je contract vanaf 29-12-2026, teruglevering netto 3,78 ct/kWh), dynamisch als
+        vergelijking, en Essent met een thuisbatterij. Elk scenario rekent met zijn eigen
+        vaste kosten per dag. PV-curtailment staat er niet meer in: bij Essent levert
+        teruglevering altijd iets op, dus panelen uitzetten loont nooit.
     </p>
 
     <!-- Saldering-caveat: referentie "huidig (saldering 1:1)" is optimistisch -->
     <div class="border-l-4 border-amber-400 bg-amber-50 rounded p-3 mb-6 max-w-3xl">
         <p class="text-xs text-amber-900">
-            <span class="font-semibold">Let op:</span> het referentiescenario "huidig (saldering 1:1)"
+            <span class="font-semibold">Let op:</span> het referentiescenario "2026: dynamisch + saldering"
             waardeert élke teruggeleverde kWh tegen het volle importtarief inclusief energiebelasting.
             In werkelijkheid geldt die energiebelasting-saldering alleen tot je verbruikte volume en pas op
             de jaarafrekening; overschot levert enkel de verkoopvergoeding op. Het referentiescenario is
             dus te gunstig, en de "saldering-pijn" hieronder is daardoor een <span class="font-semibold">bovengrens</span>
             — de werkelijke sprong na 2027 valt kleiner uit. (Geverifieerd tegen de Vandebron-nota juli 2026.)
+            Het dynamische 2027-scenario rekent zonder eventuele terugleverkosten van een dynamische leverancier
+            en valt daardoor eerder te gunstig uit.
         </p>
     </div>
 
@@ -91,14 +96,24 @@
     <div x-show="loading" class="bg-white p-6 rounded shadow text-gray-500">Laden...</div>
     <div x-show="error" class="bg-red-50 border border-red-200 text-red-700 p-4 rounded mb-4" x-text="error"></div>
 
-    <!-- Saldering-pijn banner -->
-    <div x-show="!loading && scenarios.length > 0"
-         class="bg-amber-50 border-l-4 border-amber-500 text-amber-900 p-4 rounded mb-6">
-        <div class="text-sm uppercase tracking-wide font-semibold">Saldering-pijn na 2027</div>
-        <div class="text-2xl font-bold mt-1">
-            <span x-text="formatEur(saldoPain)"></span> over <span x-text="dayCount"></span> dagen
+    <!-- Banners: saldering-pijn en contractkeuze -->
+    <div x-show="!loading && scenarios.length > 0" class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6">
+        <div class="bg-amber-50 border-l-4 border-amber-500 text-amber-900 p-4 rounded">
+            <div class="text-sm uppercase tracking-wide font-semibold">Saldering-pijn in 2027</div>
+            <div class="text-2xl font-bold mt-1">
+                <span x-text="formatEur(saldoPain)"></span> over <span x-text="dayCount"></span> dagen
+            </div>
+            <div class="text-sm mt-1">Essent 2027 t.o.v. 2026 met saldering (bovengrens, zie hierboven)</div>
         </div>
-        <div class="text-sm mt-1">(verschil tussen huidig met saldering en na 2027 zonder mitigatie)</div>
+        <div class="p-4 rounded border-l-4"
+             :class="choiceDiff >= 0 ? 'bg-green-50 border-green-500 text-green-900' : 'bg-red-50 border-red-500 text-red-900'">
+            <div class="text-sm uppercase tracking-wide font-semibold">Contractkeuze: vast vs dynamisch</div>
+            <div class="text-2xl font-bold mt-1">
+                <span x-text="formatEur(Math.abs(choiceDiff))"></span> over <span x-text="dayCount"></span> dagen
+            </div>
+            <div class="text-sm mt-1"
+                 x-text="choiceDiff >= 0 ? 'Essent vast is in deze periode goedkoper dan dynamisch' : 'Dynamisch was in deze periode goedkoper dan Essent vast'"></div>
+        </div>
     </div>
 
     <!-- 4 scenario kaarten -->
@@ -107,15 +122,12 @@
             <div :class="cardClass(s)" class="p-4 rounded shadow border-l-4">
                 <div class="text-xs uppercase tracking-wide text-gray-500" x-text="s.label"></div>
                 <div class="text-2xl font-bold mt-1" x-text="formatEur(s.total_eur)"></div>
-                <div x-show="s.id !== 'no_saldering'" class="text-sm mt-1"
-                     :class="s.savings_vs_no_saldering_eur >= 0 ? 'text-green-600' : 'text-red-600'">
-                    <span x-text="(s.savings_vs_no_saldering_eur >= 0 ? 'v ' : '^ ') + formatEur(Math.abs(s.savings_vs_no_saldering_eur))"></span>
-                    vs na-2027
+                <div x-show="s.id !== 'essent'" class="text-sm mt-1"
+                     :class="s.savings_vs_essent_eur >= 0 ? 'text-green-600' : 'text-red-600'">
+                    <span x-text="(s.savings_vs_essent_eur >= 0 ? 'v ' : '^ ') + formatEur(Math.abs(s.savings_vs_essent_eur))"></span>
+                    vs Essent 2027
                 </div>
-                <div x-show="s.pv_curtailed_kwh !== null && s.pv_curtailed_kwh !== undefined"
-                     class="text-xs text-gray-500 mt-2">
-                    PV weggegooid: <span x-text="s.pv_curtailed_kwh ? s.pv_curtailed_kwh.toFixed(1) : '0'"></span> kWh
-                </div>
+                <div x-show="s.id === 'essent'" class="text-xs text-gray-500 mt-1">je contract vanaf 29-12-2026</div>
                 <div x-show="s.battery_max_soc_kwh !== null && s.battery_max_soc_kwh !== undefined"
                      class="text-xs text-gray-500 mt-2">
                     Max SOC: <span x-text="s.battery_max_soc_kwh ? s.battery_max_soc_kwh.toFixed(1) : '0'"></span> kWh<br>
@@ -245,7 +257,8 @@
             </table>
         </div>
         <p class="text-xs text-gray-400 mt-3">
-            Besparing gebaseerd op historische EPEX-spotprijzen in de geselecteerde periode, geextrapoleerd naar 1 jaar.
+            Besparing = minder import tegen het Essent-tarief 2027 (normaal/dal + EB) min gemiste teruglevering van 3,78 ct,
+            over de geselecteerde periode, geextrapoleerd naar 1 jaar. Bij een vast contract is slim laden op spotprijs niet mogelijk.
             FCR-inkomsten zijn een schatting op basis van jouw slider (euro/kWh/jaar).
             Geen rekening gehouden met batterijdegradatie of toekomstige prijswijzigingen.
         </p>
@@ -255,8 +268,8 @@
     <div x-show="!loading && daily.length > 0" class="bg-white p-4 rounded shadow mb-6">
         <h2 class="text-sm text-gray-500 mb-2">Dagelijkse kosten per scenario</h2>
         <p class="text-xs text-gray-500 italic mb-3">
-            Grijs = huidig (saldering 1:1). Rood = post-2027 zonder saldering.
-            Oranje = met PV-curtailment. Groen = met batterij. Lagere staaf = lagere kosten; onder nul = credit.
+            Grijs = 2026 met saldering. Blauw = Essent vast 2027. Oranje = dynamisch 2027.
+            Groen = Essent + batterij. Lagere staaf = lagere kosten; onder nul = credit.
         </p>
         <div id="daily-chart" class="h-96"></div>
     </div>
@@ -267,10 +280,10 @@
             <thead class="bg-gray-50 text-gray-700">
                 <tr>
                     <th class="text-left px-4 py-2">Datum</th>
-                    <th class="text-right px-4 py-2">Huidig</th>
-                    <th class="text-right px-4 py-2">Na 2027</th>
-                    <th class="text-right px-4 py-2">+ Curtailment</th>
-                    <th class="text-right px-4 py-2">+ Batterij</th>
+                    <th class="text-right px-4 py-2">2026 (saldering)</th>
+                    <th class="text-right px-4 py-2">Essent 2027</th>
+                    <th class="text-right px-4 py-2">Dynamisch 2027</th>
+                    <th class="text-right px-4 py-2">Essent + batterij</th>
                 </tr>
             </thead>
             <tbody>
@@ -281,11 +294,11 @@
                             :class="d.current_eur >= 0 ? 'text-red-600' : 'text-green-600'"
                             x-text="formatEur(d.current_eur)"></td>
                         <td class="px-4 py-2 text-right font-semibold"
-                            :class="d.no_saldering_eur >= 0 ? 'text-red-600' : 'text-green-600'"
-                            x-text="formatEur(d.no_saldering_eur)"></td>
+                            :class="d.essent_eur >= 0 ? 'text-red-600' : 'text-green-600'"
+                            x-text="formatEur(d.essent_eur)"></td>
                         <td class="px-4 py-2 text-right"
-                            :class="d.curtailment_eur >= 0 ? 'text-red-600' : 'text-green-600'"
-                            x-text="formatEur(d.curtailment_eur)"></td>
+                            :class="d.dynamic_eur >= 0 ? 'text-red-600' : 'text-green-600'"
+                            x-text="formatEur(d.dynamic_eur)"></td>
                         <td class="px-4 py-2 text-right"
                             :class="d.battery_eur >= 0 ? 'text-red-600' : 'text-green-600'"
                             x-text="formatEur(d.battery_eur)"></td>
@@ -317,6 +330,7 @@ function strategyApp() {
         daily: [],
         dayCount: 0,
         saldoPain: 0,
+        choiceDiff: 0,
         savingsPerDay: 0,
         batteryOverflowKwh: 0,
         compareLoading: false,
@@ -353,8 +367,8 @@ function strategyApp() {
         cardClass(s) {
             switch (s.id) {
                 case 'current':      return 'bg-white border-gray-400';
-                case 'no_saldering': return 'bg-red-50 border-red-500';
-                case 'curtailment':  return 'bg-amber-50 border-amber-500';
+                case 'essent':       return 'bg-blue-50 border-blue-500';
+                case 'dynamic':      return 'bg-amber-50 border-amber-500';
                 case 'battery':      return 'bg-green-50 border-green-500';
                 default:             return 'bg-white';
             }
@@ -383,8 +397,10 @@ function strategyApp() {
                 this.savingsPerDay      = data.battery_savings_per_day_eur || 0;
                 this.batteryOverflowKwh = data.battery_overflow_kwh || 0;
                 const cur   = this.scenarios.find(s => s.id === 'current');
-                const noSal = this.scenarios.find(s => s.id === 'no_saldering');
-                this.saldoPain = noSal && cur ? noSal.total_eur - cur.total_eur : 0;
+                const ess   = this.scenarios.find(s => s.id === 'essent');
+                const dyn   = this.scenarios.find(s => s.id === 'dynamic');
+                this.saldoPain  = ess && cur ? ess.total_eur - cur.total_eur : 0;
+                this.choiceDiff = ess && dyn ? dyn.total_eur - ess.total_eur : 0;
                 this.$nextTick(() => this.draw());
             } catch (e) {
                 this.error = 'Fout bij laden: ' + e.message;
@@ -421,12 +437,12 @@ function strategyApp() {
 
         draw() {
             const dates = this.daily.map(d => d.date);
-            const colors = { current:'#6b7280', no_saldering:'#dc2626', curtailment:'#f59e0b', battery:'#22c55e' };
+            const colors = { current:'#6b7280', essent:'#2563eb', dynamic:'#f59e0b', battery:'#22c55e' };
             const traces = [
-                { type:'bar', name:'Huidig',       x:dates, y:this.daily.map(d=>d.current_eur),      marker:{color:colors.current} },
-                { type:'bar', name:'Na 2027',       x:dates, y:this.daily.map(d=>d.no_saldering_eur), marker:{color:colors.no_saldering} },
-                { type:'bar', name:'+ Curtailment', x:dates, y:this.daily.map(d=>d.curtailment_eur),  marker:{color:colors.curtailment} },
-                { type:'bar', name:'+ Batterij',    x:dates, y:this.daily.map(d=>d.battery_eur),      marker:{color:colors.battery} },
+                { type:'bar', name:'2026 (saldering)', x:dates, y:this.daily.map(d=>d.current_eur), marker:{color:colors.current} },
+                { type:'bar', name:'Essent 2027',      x:dates, y:this.daily.map(d=>d.essent_eur),  marker:{color:colors.essent} },
+                { type:'bar', name:'Dynamisch 2027',   x:dates, y:this.daily.map(d=>d.dynamic_eur), marker:{color:colors.dynamic} },
+                { type:'bar', name:'Essent + batterij',x:dates, y:this.daily.map(d=>d.battery_eur), marker:{color:colors.battery} },
             ];
             Plotly.newPlot('daily-chart', traces, {
                 barmode: 'group',

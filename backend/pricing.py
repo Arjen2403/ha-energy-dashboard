@@ -139,8 +139,26 @@ ESSENT_STAFFEL_2026_PER_DAG = 1.73643
 
 # Vaste kosten per dag (incl. btw)
 ESSENT_VASTE_LEVERINGSKOSTEN_PER_DAG = 0.37752      # €11,48/maand
-ESSENT_NETBEHEER_PER_DAG = 1.30365                   # Enexis 2026 (€475,83/jaar); 2027-tarief nog updaten
 ESSENT_VERMINDERING_EB_PER_DAG = -1.72317            # €628,96/jaar
+
+# Netbeheerkosten Enexis stroom t/m 3x25A, per jaar incl. btw.
+# 2026: €475,83 (Essent-tarievenoverzicht). 2027: €550,20 (ACM-tarievenbesluit
+# Enexis 13-11-2026: capaciteitstarief €363,88 + aansluitvergoeding €47,58 +
+# meettarief, excl. btw). Elk jaar in december het nieuwe jaar toevoegen.
+NETBEHEER_PER_JAAR_INCL_BTW = {
+    2026: 475.83,
+    2027: 550.20,
+}
+
+
+def netbeheer_per_dag(d: date) -> float:
+    """Netbeheerkosten per dag (incl. btw) voor het kalenderjaar van d."""
+    jaar = d.year if d.year in NETBEHEER_PER_JAAR_INCL_BTW else max(NETBEHEER_PER_JAAR_INCL_BTW)
+    return NETBEHEER_PER_JAAR_INCL_BTW[jaar] / 365
+
+
+# Terugwaarts compatibel: 2026-waarde per dag
+ESSENT_NETBEHEER_PER_DAG = netbeheer_per_dag(date(2026, 6, 1))   # 1,30364
 
 # Energiebelasting per kalenderjaar (incl. btw, schijf 1)
 ENERGIEBELASTING_PER_JAAR_INCL_BTW = {
@@ -237,8 +255,42 @@ def fixed_costs_for_day(d: date) -> float:
     if contract_for(d) == "vandebron":
         return VASTE_KOSTEN_PER_DAG_NETTO
     total = (ESSENT_VASTE_LEVERINGSKOSTEN_PER_DAG
-             + ESSENT_NETBEHEER_PER_DAG
+             + netbeheer_per_dag(d)
              + ESSENT_VERMINDERING_EB_PER_DAG)
     if d < SALDERING_END:
         total += ESSENT_STAFFEL_2026_PER_DAG
     return total
+
+
+# ---------------------------------------------------------------------------
+# Scenario-prijzen 2027 (voor /api/strategy): historische uren doorrekenen
+# alsof ze in 2027 vallen, dus zonder saldering en met EB/netbeheer 2027.
+# ---------------------------------------------------------------------------
+SCENARIO_JAAR = 2027
+
+
+def essent_import_price_2027(dt_nl: datetime) -> float:
+    """Essent vast tarief (normaal/dal op het tijdstip) + EB 2027."""
+    levering = ESSENT_LEVERING_DAL_INCL_BTW if is_daltarief(dt_nl) else ESSENT_LEVERING_NORMAAL_INCL_BTW
+    return levering + ENERGIEBELASTING_PER_JAAR_INCL_BTW[SCENARIO_JAAR]
+
+
+def dynamic_import_price_2027(spot_eur_per_kwh: float) -> float:
+    """Dynamisch (Vandebron-formule) met EB 2027."""
+    return ((spot_eur_per_kwh + INKOOPVERGOEDING_EXCL_BTW) * BTW
+            + ENERGIEBELASTING_PER_JAAR_INCL_BTW[SCENARIO_JAAR])
+
+
+def essent_fixed_per_day_2027() -> float:
+    """Netto vaste kosten per dag bij Essent in 2027."""
+    return (ESSENT_VASTE_LEVERINGSKOSTEN_PER_DAG
+            + netbeheer_per_dag(date(SCENARIO_JAAR, 1, 1))
+            + ESSENT_VERMINDERING_EB_PER_DAG)
+
+
+def dynamic_fixed_per_day_2027() -> float:
+    """Netto vaste kosten per dag bij Vandebron dynamisch in 2027
+    (vaste leveringskosten 2026 aangehouden; netbeheer en vermindering EB 2027)."""
+    return (VASTE_LEVERINGSKOSTEN_PER_DAG
+            + netbeheer_per_dag(date(SCENARIO_JAAR, 1, 1))
+            + ESSENT_VERMINDERING_EB_PER_DAG)

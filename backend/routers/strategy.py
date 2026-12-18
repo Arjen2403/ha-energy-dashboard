@@ -1,6 +1,13 @@
-"""/api/strategy — what-if cost simulator voor post-2027 keuzes.
+"""/api/strategy — wat kost je historische verbruik in 2027?
 
-Vergelijkt 4 scenario's: A=huidig saldering, B=na 2027 raw, C=+curtailment, D=+batterij.
+Rekent de uren in de gekozen periode door in 4 scenario's:
+  current  = referentie 2026: Vandebron dynamisch met saldering 1:1
+  essent   = 2027 Essent 1 jaar vast (normaal/dal), geen saldering, 3,78 ct teruglevering
+  dynamic  = 2027 dynamisch (Vandebron-formule), geen saldering
+  battery  = 2027 Essent + thuisbatterij (zelfconsumptie)
+Alle 2027-scenario's met EB 2027 en netbeheer Enexis 2027.
+PV-curtailment is vervallen: bij Essent is teruglevering altijd +3,78 ct, dus
+panelen uitzetten levert nooit iets op.
 Caching: 5 min TTL fresh + serve-stale-on-error fallback.
 """
 from collections import defaultdict
@@ -14,8 +21,12 @@ from pydantic import BaseModel
 
 from ..db import ha_db
 from ..pricing import (
+    ESSENT_TERUGLEVERING_NETTO,
     VASTE_KOSTEN_PER_DAG_NETTO,
-    effective_export_price,
+    dynamic_fixed_per_day_2027,
+    dynamic_import_price_2027,
+    essent_fixed_per_day_2027,
+    essent_import_price_2027,
     export_price_overschot,
     export_price_within_saldo,
     import_price,
@@ -42,16 +53,15 @@ class ScenarioSummary(BaseModel):
     total_eur: float
     total_import_kwh: float
     total_export_kwh: float
-    pv_curtailed_kwh: Optional[float] = None
     battery_max_soc_kwh: Optional[float] = None
-    savings_vs_no_saldering_eur: Optional[float] = None
+    savings_vs_essent_eur: Optional[float] = None
 
 
 class DailyComparison(BaseModel):
     date: str
     current_eur: float
-    no_saldering_eur: float
-    curtailment_eur: float
+    essent_eur: float
+    dynamic_eur: float
     battery_eur: float
 
 
@@ -115,7 +125,7 @@ def get_strategy(
     to: Optional[str] = Query(None),
     battery_kwh: float = Query(DEFAULT_BATTERY_KWH, ge=0, le=200),
 ):
-    """Vergelijk 4 cost-scenario's op historische data."""
+    """Vergelijk 4 kostenscenario's op historische data."""
     cache_key = (range_, battery_kwh, from_, to)
     cached = _strategy_cache.get(cache_key)
     if cached is not None:
@@ -128,14 +138,13 @@ def get_strategy(
             hourly = query_hourly_flows(conn, from_ts, to_ts)
 
         daily_current = defaultdict(float)
-        daily_no_sald = defaultdict(float)
-        daily_curtail = defaultdict(float)
+        daily_essent = defaultdict(float)
+        daily_dynamic = defaultdict(float)
         daily_battery = defaultdict(float)
         daily_dates = set()
 
         total_imp = 0.0
         total_exp = 0.0
-        pv_curtailed = 0.0
 
         soc = 0.0
         max_soc = 0.0
@@ -154,31 +163,23 @@ def get_strategy(
             house = pv + imp - exp
             d = _day_key(r["hour_ts"])
             daily_dates.add(d)
-
-            hour_dt_utc = datetime.fromtimestamp(
-                r["hour_ts"], tz=timezone.utc
-            )
-            p_imp = import_price(spot)
-            p_exp_sald = effective_export_price(spot, hour_dt_utc)
-            p_exp_oversch = export_price_overschot(spot)
+            dt_nl = datetime.fromtimestamp(r["hour_ts"], tz=timezone.utc).astimezone(NL_TZ)
 
             total_imp += imp
             total_exp += exp
 
-            cost_current = imp * p_imp - exp * p_exp_sald
-            daily_current[d] += cost_current
+            # Referentie 2026: dynamisch + saldering 1:1 (bewust datum-onafhankelijk)
+            p_ref = import_price(spot)
+            daily_current[d] += imp * p_ref - exp * export_price_within_saldo(spot)
 
-            cost_no_sald = imp * p_imp - exp * p_exp_oversch
-            daily_no_sald[d] += cost_no_sald
+            # 2027 Essent vast
+            p_ess = essent_import_price_2027(dt_nl)
+            daily_essent[d] += imp * p_ess - exp * ESSENT_TERUGLEVERING_NETTO
 
-            cost_with_pv = cost_no_sald
-            cost_without_pv = house * p_imp
-            if cost_without_pv < cost_with_pv:
-                daily_curtail[d] += cost_without_pv
-                pv_curtailed += pv
-            else:
-                daily_curtail[d] += cost_with_pv
+            # 2027 dynamisch
+            daily_dynamic[d] += imp * dynamic_import_price_2027(spot) - exp * export_price_overschot(spot)
 
+            # 2027 Essent + batterij (laden uit PV-overschot, ontladen bij tekort)
             net = house - pv
             if net < 0:
                 surplus = -net
@@ -197,14 +198,16 @@ def get_strategy(
             max_soc = max(max_soc, soc)
             battery_imp += b_imp
             battery_exp += b_exp
-            cost_battery = b_imp * p_imp - b_exp * p_exp_oversch
-            daily_battery[d] += cost_battery
+            daily_battery[d] += b_imp * p_ess - b_exp * ESSENT_TERUGLEVERING_NETTO
 
         n_days = len(daily_dates)
-        fixed_total = n_days * VASTE_KOSTEN_PER_DAG_NETTO
+        fixed_ref = VASTE_KOSTEN_PER_DAG_NETTO
+        fixed_ess = essent_fixed_per_day_2027()
+        fixed_dyn = dynamic_fixed_per_day_2027()
 
-        def make_summary(id_, label, daily_var, **extra):
+        def make_summary(id_, label, daily_var, fixed_per_day, **extra):
             var = sum(daily_var.values())
+            fixed_total = n_days * fixed_per_day
             return ScenarioSummary(
                 id=id_,
                 label=label,
@@ -213,38 +216,35 @@ def get_strategy(
                 total_eur=round(var + fixed_total, 2),
                 total_import_kwh=round(extra.get("imp", total_imp), 2),
                 total_export_kwh=round(extra.get("exp", total_exp), 2),
-                pv_curtailed_kwh=extra.get("curtailed"),
                 battery_max_soc_kwh=extra.get("max_soc"),
-                savings_vs_no_saldering_eur=None,
             )
 
-        no_sald_total = sum(daily_no_sald.values()) + fixed_total
-
         scenarios = [
-            make_summary("current", "Huidig (saldering 1:1)", daily_current),
-            make_summary("no_saldering", "Na 2027 (geen saldering)", daily_no_sald),
-            make_summary("curtailment", "Na 2027 + PV-curtailment", daily_curtail,
-                         curtailed=round(pv_curtailed, 2)),
-            make_summary("battery", f"Na 2027 + {battery_kwh:.0f} kWh batterij", daily_battery,
-                         imp=round(battery_imp, 2), exp=round(battery_exp, 2),
+            make_summary("current", "2026: dynamisch + saldering", daily_current, fixed_ref),
+            make_summary("essent", "2027: Essent vast", daily_essent, fixed_ess),
+            make_summary("dynamic", "2027: dynamisch", daily_dynamic, fixed_dyn),
+            make_summary("battery", f"2027: Essent + {battery_kwh:.0f} kWh batterij", daily_battery,
+                         fixed_ess, imp=round(battery_imp, 2), exp=round(battery_exp, 2),
                          max_soc=round(max_soc, 2)),
         ]
+        essent_total = scenarios[1].total_eur
         for s in scenarios:
-            s.savings_vs_no_saldering_eur = round(no_sald_total - s.total_eur, 2)
+            s.savings_vs_essent_eur = round(essent_total - s.total_eur, 2)
 
-        daily_list = []
-        for d in sorted(daily_dates):
-            daily_list.append(DailyComparison(
+        daily_list = [
+            DailyComparison(
                 date=d,
-                current_eur=round(daily_current[d] + VASTE_KOSTEN_PER_DAG_NETTO, 4),
-                no_saldering_eur=round(daily_no_sald[d] + VASTE_KOSTEN_PER_DAG_NETTO, 4),
-                curtailment_eur=round(daily_curtail[d] + VASTE_KOSTEN_PER_DAG_NETTO, 4),
-                battery_eur=round(daily_battery[d] + VASTE_KOSTEN_PER_DAG_NETTO, 4),
-            ))
+                current_eur=round(daily_current[d] + fixed_ref, 4),
+                essent_eur=round(daily_essent[d] + fixed_ess, 4),
+                dynamic_eur=round(daily_dynamic[d] + fixed_dyn, 4),
+                battery_eur=round(daily_battery[d] + fixed_ess, 4),
+            )
+            for d in sorted(daily_dates)
+        ]
 
-        no_sald_var = sum(daily_no_sald.values())
+        essent_var = sum(daily_essent.values())
         battery_var = sum(daily_battery.values())
-        battery_savings_per_day = (no_sald_var - battery_var) / max(n_days, 1)
+        battery_savings_per_day = (essent_var - battery_var) / max(n_days, 1)
 
         response = StrategyResponse(
             range=range_,

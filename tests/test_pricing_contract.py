@@ -56,6 +56,22 @@ def test_essent_eind_2026_nog_saldering():
 
 
 def test_essent_vaste_kosten():
-    base = 0.37752 + 1.30365 - 1.72317
-    assert fixed_costs_for_day(date(2027, 3, 1)) == pytest.approx(base)          # ~ -0.042
-    assert fixed_costs_for_day(date(2026, 12, 30)) == pytest.approx(base + 1.73643)
+    base_2026 = 0.37752 + 475.83 / 365 - 1.72317
+    base_2027 = 0.37752 + 550.20 / 365 - 1.72317
+    assert fixed_costs_for_day(date(2027, 3, 1)) == pytest.approx(base_2027)     # ~ +0.162
+    assert fixed_costs_for_day(date(2026, 12, 30)) == pytest.approx(base_2026 + 1.73643)
+
+
+def test_netbeheer_per_jaar():
+    from backend.pricing import netbeheer_per_dag
+    assert netbeheer_per_dag(date(2026, 12, 30)) == pytest.approx(1.30364, abs=1e-4)
+    assert netbeheer_per_dag(date(2027, 1, 1)) == pytest.approx(1.50740, abs=1e-4)
+    assert netbeheer_per_dag(date(2028, 1, 1)) == netbeheer_per_dag(date(2027, 1, 1))  # fallback
+
+
+def test_scenario_prijzen_2027():
+    from backend.pricing import (dynamic_import_price_2027, essent_fixed_per_day_2027,
+                                 essent_import_price_2027)
+    assert essent_import_price_2027(datetime(2026, 6, 2, 12, tzinfo=NL_TZ)) == pytest.approx(0.20295 + 0.10650)
+    assert dynamic_import_price_2027(0.10) == pytest.approx(0.12125 * 1.21 + 0.10650)
+    assert essent_fixed_per_day_2027() == pytest.approx(fixed_costs_for_day(date(2027, 3, 1)))

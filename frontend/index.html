@@ -219,13 +219,13 @@ function homeApp() {
             // Strategie
             if (strat && strat.scenarios) {
                 const c = strat.scenarios.find(s => s.id === 'current');
-                const ns = strat.scenarios.find(s => s.id === 'no_saldering');
+                const ns = strat.scenarios.find(s => s.id === 'essent');
                 const pain = (c && ns) ? ns.total_eur - c.total_eur : null;
                 const dc = strat.day_count;
                 cards.push({
                     key: 'strategy', label: 'Strategie', href: '/strategy.html',
                     value: pain != null ? this.fEur(pain) + (dc ? ' (' + dc + 'd)' : '') : '–',
-                    insight: 'Saldering-pijn na 2027 zonder maatregelen',
+                    insight: 'Extra kosten 2027 bij Essent (geen saldering)',
                     color: this.tone('bad'), deltaHtml: '',
                 });
                 if (pain != null && pain > 0.5) recs.push({ tone: 'info', text: `Na 2027: ~${this.fEur(pain)} saldering-pijn over ${dc} dagen — bekijk Strategie.` });
