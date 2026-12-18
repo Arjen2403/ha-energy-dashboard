@@ -16,7 +16,7 @@ from fastapi import APIRouter, Query
 
 from .. import stove as S
 from ..db import ha_db
-from ..pricing import import_price
+from ..pricing import import_price_at
 from ..views import query_hourly_heatpump, query_hourly_price
 
 router = APIRouter()
@@ -98,8 +98,9 @@ def get_stove(
                 d["out"].append(r["outside_temp_c"])
         prices = defaultdict(list)
         for r in price_rows:
-            if r["spot_price"] is not None:
-                prices[day_of(r["hour_ts"])].append(import_price(r["spot_price"]))
+            p = import_price_at(r["hour_ts"], r["spot_price"])
+            if p is not None:
+                prices[day_of(r["hour_ts"])].append(p)
 
         today = nl_now.strftime("%Y-%m-%d")
         days = []

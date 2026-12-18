@@ -7,7 +7,7 @@ from fastapi import APIRouter
 from pydantic import BaseModel
 
 from ..db import ha_db
-from ..pricing import import_price as vandebron_import_price
+from ..pricing import import_price_at
 
 router = APIRouter()
 
@@ -212,7 +212,7 @@ def get_overview():
         afwasmachine_w = state("sensor.socket_afwasmachine_power")
 
         house_w = (pv_w + grid_w) if pv_w is not None and grid_w is not None else None
-        import_price = vandebron_import_price(spot) if spot is not None else None
+        import_price = import_price_at(datetime.now(timezone.utc).timestamp(), spot)
 
         # Overig = totaal huis - bekende appliances
         if house_w is not None:

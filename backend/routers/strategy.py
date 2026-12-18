@@ -15,6 +15,7 @@ from pydantic import BaseModel
 from ..db import ha_db
 from ..pricing import (
     VASTE_KOSTEN_PER_DAG_NETTO,
+    effective_export_price,
     export_price_overschot,
     export_price_within_saldo,
     import_price,
@@ -154,8 +155,11 @@ def get_strategy(
             d = _day_key(r["hour_ts"])
             daily_dates.add(d)
 
+            hour_dt_utc = datetime.fromtimestamp(
+                r["hour_ts"], tz=timezone.utc
+            )
             p_imp = import_price(spot)
-            p_exp_sald = export_price_within_saldo(spot)
+            p_exp_sald = effective_export_price(spot, hour_dt_utc)
             p_exp_oversch = export_price_overschot(spot)
 
             total_imp += imp

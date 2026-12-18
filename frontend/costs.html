@@ -72,20 +72,22 @@
     <div x-show="!loading && !error && days.length > 0"
          class="bg-white p-4 rounded shadow mb-6">
         <h2 class="text-sm text-gray-500 mb-2">Daily cost decomposition</h2>
-        <p class="text-xs text-gray-500 italic mb-3">Kosten per dag opgesplitst per component. Blauw = wat je voor import betaalde. Groen onder nul = export-credit binnen saldering. Grijs onder nul = netto vaste dagelijkse credit (-€0.19). Zwarte lijn = netto totaal.</p>
+        <p class="text-xs text-gray-500 italic mb-3">Kosten per dag opgesplitst per component. Blauw = wat je voor import betaalde. Groen onder nul = opbrengst teruglevering. Grijs = netto vaste kosten per dag (leverancier + netbeheer − vermindering energiebelasting). Zwarte lijn = netto totaal. T/m 28-12-2026 Vandebron dynamisch (met saldering); vanaf 29-12-2026 Essent 1 jaar vast (normaal €0,20295 / dal €0,20053 + energiebelasting; teruglevering vanaf 2027 netto €0,0378/kWh).</p>
         <div id="costs-chart" class="h-96"></div>
     </div>
 
     <!-- Saldering-caveat: energiebelasting op teruglevering optimistisch gewaardeerd -->
     <div x-show="!loading && !error && days.length > 0"
          class="border-l-4 border-amber-500 bg-amber-50 rounded p-4 mb-6">
-        <div class="text-xs uppercase tracking-wide font-semibold text-amber-700">Let op — teruglevering optimistisch gewaardeerd</div>
+        <div class="text-xs uppercase tracking-wide font-semibold text-amber-700">Let op — teruglevering t/m 2026 optimistisch gewaardeerd</div>
         <p class="text-sm text-amber-900 mt-1">
             Het netto-bedrag waardeert élke teruggeleverde kWh tegen het volle importtarief, inclusief
             energiebelasting (€0,11085/kWh). In werkelijkheid wordt energiebelasting alleen gesaldeerd tot
             je verbruikte volume, en pas op de jaarafrekening; het overschot levert enkel de
             verkoopvergoeding op (~€0,0136/kWh). In maanden met veel teruglevering is dit cijfer daardoor
-            te gunstig — de <strong>jaarafrekening</strong> is het echte ijkpunt.
+            te gunstig — de <strong>jaarafrekening</strong> is het echte ijkpunt. Dit geldt alleen voor dagen
+            t/m 31-12-2026; vanaf 2027 is er geen saldering meer en rekent het dashboard met de echte
+            Essent-vergoeding (€0,08387 min €0,04606 terugleverkosten per kWh).
             <span class="text-amber-700">(Geverifieerd tegen de Vandebron-nota juli 2026: volumes en kale
             stroomprijs kloppen op ~€0,25 na; alleen deze saldering-aanname is te rooskleurig.)</span>
         </p>

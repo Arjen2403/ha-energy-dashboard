@@ -92,3 +92,11 @@ Voor 90% van wat je doet maakt het niet uit; `python`, `git`, `pip` werken ident
 | Bestand verplaatsen | `mv` | `move` of `ren` |
 
 **Default voor dit project: Git Bash.** Online tutorials, mijn instructies en Linux (later op de Pi) gebruiken allemaal Bash-syntax. Eén shell leren is makkelijker dan twee.
+
+## Commit
+git add backend/routers/
+git commit -m "Omschrijving van de wijzigingen"
+git push
+
+## Uvicorn staten
+uvicorn backend.main:app --reload --port 8000

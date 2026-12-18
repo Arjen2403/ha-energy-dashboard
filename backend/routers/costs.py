@@ -13,9 +13,10 @@ from pydantic import BaseModel
 
 from ..db import ha_db
 from ..pricing import (
-    VASTE_KOSTEN_PER_DAG_NETTO,
-    export_price_within_saldo,
-    import_price,
+    contract_for,
+    export_price_at,
+    fixed_costs_for_day,
+    import_price_at,
 )
 from ..views import query_hourly_costs
 
@@ -37,6 +38,7 @@ class DailyCost(BaseModel):
     net_eur: float
     avg_import_price_eur_per_kwh: Optional[float] = None
     avg_export_price_eur_per_kwh: Optional[float] = None
+    contract: Optional[str] = None
 
 
 class CostsResponse(BaseModel):
@@ -116,15 +118,15 @@ def get_costs(
 
         for r in hourly_rows:
             spot = r["spot_price"]
-            if spot is None:
-                continue
             i_kwh = r["import_kwh"] or 0.0
             e_kwh = r["export_kwh"] or 0.0
             if i_kwh == 0 and e_kwh == 0:
                 continue
 
-            p_import = import_price(spot)
-            p_export = export_price_within_saldo(spot)
+            p_import = import_price_at(r["hour_ts"], spot)
+            p_export = export_price_at(r["hour_ts"], spot)
+            if p_import is None or p_export is None:
+                continue  # Vandebron-periode zonder spotprijs
             var_import = i_kwh * p_import
             var_export = -e_kwh * p_export
 
@@ -143,7 +145,9 @@ def get_costs(
         days = []
         for date_str in sorted(daily_buckets.keys()):
             b = daily_buckets[date_str]
-            net = b["variable_import_eur"] + b["variable_export_eur"] + VASTE_KOSTEN_PER_DAG_NETTO
+            day = datetime.strptime(date_str, "%Y-%m-%d").date()
+            fixed = fixed_costs_for_day(day)
+            net = b["variable_import_eur"] + b["variable_export_eur"] + fixed
             avg_import = b["weighted_import_value"] / b["import_kwh"] if b["import_kwh"] > 0 else None
             avg_export = b["weighted_export_value"] / b["export_kwh"] if b["export_kwh"] > 0 else None
             days.append(DailyCost(
@@ -152,10 +156,11 @@ def get_costs(
                 export_kwh=round(b["export_kwh"], 3),
                 variable_import_eur=round(b["variable_import_eur"], 4),
                 variable_export_eur=round(b["variable_export_eur"], 4),
-                fixed_eur=round(VASTE_KOSTEN_PER_DAG_NETTO, 4),
+                fixed_eur=round(fixed, 4),
                 net_eur=round(net, 4),
                 avg_import_price_eur_per_kwh=round(avg_import, 5) if avg_import else None,
                 avg_export_price_eur_per_kwh=round(avg_export, 5) if avg_export else None,
+                contract=contract_for(day),
             ))
 
         response = CostsResponse(
@@ -173,4 +178,4 @@ def get_costs(
         stale = _costs_stale.get(cache_key)
         if stale is not None:
             return stale
-        raise
+        raise

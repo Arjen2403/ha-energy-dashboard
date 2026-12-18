@@ -107,7 +107,7 @@
                 gem. <span class="num" x-text="fmtEur(avgCostDay)"></span>/dag over 7 dagen
             </div>
             <div class="text-[11px] text-amber-600 mt-1"
-                 x-show="(today?.export_kwh || 0) > (today?.import_kwh || 0)">
+                 x-show="(today?.export_kwh || 0) > (today?.import_kwh || 0) && (today?.date || '') < '2027-01-01'">
                 teruglevering optimistisch gewaardeerd · zie Kosten
             </div>
         </div>
