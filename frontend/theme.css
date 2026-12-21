@@ -1,0 +1,93 @@
+/* theme.css — donker "schema"-thema voor alle dashboardpagina's.
+ * Zelfde kleuren als hpschema.html. Overschrijft de lichte Tailwind-klassen
+ * die de pagina's gebruiken, zodat de pagina-HTML zelf niet hoeft te veranderen. */
+:root {
+  --bg: #0f1420; --card: #171e2e; --card2: #1d2638; --line: #2a3550;
+  --txt: #e6ebf5; --mut: #8a97b3;
+  --hot: #ff6b4a; --warm: #ffb347; --cold: #4aa3ff; --ok: #3ddc97;
+  --warn: #ffcc4d; --bad: #ff5c7a; --pv: #facc15; --imp: #4aa3ff; --exp: #3ddc97;
+}
+
+html, body { background: var(--bg) !important; color: var(--txt) !important; }
+body { font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+
+/* ---------- uniforme kop (gebouwd door theme.js) ---------- */
+.es-top { background: var(--bg) !important; box-shadow: none !important; border-bottom: 1px solid var(--line);
+  padding: 12px 16px !important; margin-bottom: 18px !important; display: block !important; }
+.es-top .es-row { max-width: 1180px; margin: 0 auto; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.es-top .es-home { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 999px;
+  background: var(--card2); border: 1px solid var(--line); color: var(--txt) !important; text-decoration: none;
+  font-weight: 600; font-size: 13px; }
+.es-top .es-home:hover { border-color: var(--cold); }
+.es-top .es-title { font-size: 18px; font-weight: 650; margin-right: auto; }
+.es-top .es-tabs { display: flex; gap: 6px; flex-wrap: wrap; }
+.es-top .es-tab { padding: 4px 10px; border-radius: 999px; font-size: 12px; color: var(--mut) !important;
+  text-decoration: none; border: 1px solid transparent; }
+.es-top .es-tab:hover { color: var(--txt) !important; border-color: var(--line); }
+.es-top .es-tab.on { background: var(--card2); color: var(--txt) !important; border-color: var(--line); }
+@media (max-width: 760px) { .es-top .es-tabs { display: none; } }
+
+/* ---------- achtergronden / kaarten ---------- */
+.bg-white { background-color: var(--card) !important; }
+.bg-gray-50, .bg-slate-50 { background-color: var(--bg) !important; }
+.bg-gray-100, .bg-gray-200, .bg-slate-100 { background-color: var(--card2) !important; }
+.bg-gray-300 { background-color: var(--line) !important; }
+.shadow, .shadow-sm, .shadow-md, .shadow-lg { box-shadow: none !important; }
+.rounded, .rounded-md, .rounded-lg, .rounded-xl { border-radius: 14px !important; }
+div.bg-white, section.bg-white { border: 1px solid var(--line); }
+
+/* getinte (oordeel)blokken -> donker met gekleurde rand */
+.bg-green-50, .bg-emerald-50 { background-color: rgba(61, 220, 151, .08) !important; }
+.bg-amber-50, .bg-yellow-50, .bg-orange-50 { background-color: rgba(255, 204, 77, .08) !important; }
+.bg-red-50, .bg-rose-50 { background-color: rgba(255, 92, 122, .08) !important; }
+.bg-blue-50, .bg-sky-50, .bg-indigo-50 { background-color: rgba(74, 163, 255, .08) !important; }
+.bg-purple-50, .bg-violet-50 { background-color: rgba(167, 139, 250, .08) !important; }
+
+/* ---------- tekst ---------- */
+.text-gray-900, .text-gray-800, .text-slate-900, .text-black { color: var(--txt) !important; }
+.text-gray-700, .text-gray-600, .text-slate-700, .text-slate-600 { color: #b8c2d9 !important; }
+.text-gray-500, .text-gray-400, .text-slate-500 { color: var(--mut) !important; }
+.text-green-900, .text-green-800, .text-green-700, .text-green-600, .text-emerald-700 { color: var(--ok) !important; }
+.text-amber-900, .text-amber-800, .text-amber-700, .text-amber-600, .text-yellow-700, .text-orange-700 { color: var(--warn) !important; }
+.text-red-900, .text-red-800, .text-red-700, .text-red-600 { color: var(--bad) !important; }
+.text-blue-900, .text-blue-800, .text-blue-700, .text-blue-600 { color: var(--cold) !important; }
+.text-yellow-600, .text-yellow-500 { color: var(--pv) !important; }
+.text-purple-700, .text-purple-600, .text-violet-700 { color: #a78bfa !important; }
+
+/* ---------- randen / scheidingslijnen ---------- */
+.border, .border-t, .border-b, .border-l, .border-r { border-color: var(--line); }
+.border-gray-100, .border-gray-200, .border-gray-300, .border-slate-200 { border-color: var(--line) !important; }
+.divide-y > * + *, .divide-gray-100 > * + *, .divide-gray-200 > * + * { border-color: var(--line) !important; }
+.border-green-500 { border-color: var(--ok) !important; }
+.border-amber-500, .border-yellow-500 { border-color: var(--warn) !important; }
+.border-red-500 { border-color: var(--bad) !important; }
+.border-blue-500 { border-color: var(--cold) !important; }
+.border-amber-300, .border-amber-200 { border-color: #6b5520 !important; }
+
+/* ---------- knoppen (bereikkeuze e.d.) ---------- */
+button { color: inherit; }
+button.bg-blue-600, button.bg-blue-500, .bg-blue-600, a.bg-blue-600 { background-color: #2b5fa8 !important; color: #fff !important; }
+button.bg-gray-200, button.bg-gray-100, button.bg-white { background-color: var(--card2) !important; color: var(--txt) !important;
+  border: 1px solid var(--line) !important; }
+button:hover { filter: brightness(1.12); }
+.hover\:bg-gray-100:hover, .hover\:bg-gray-200:hover, .hover\:bg-gray-50:hover { background-color: var(--line) !important; }
+input, select, textarea { background: var(--card2) !important; color: var(--txt) !important; border: 1px solid var(--line) !important; border-radius: 8px; }
+input[type="range"] { accent-color: var(--cold); border: none !important; background: transparent !important; }
+
+/* ---------- tabellen ---------- */
+table { color: var(--txt); }
+thead, thead tr, th { background: var(--card2) !important; color: var(--mut) !important; }
+th, td { border-color: var(--line) !important; }
+tbody tr:hover { background: rgba(255, 255, 255, .03); }
+.bg-gray-50.font-semibold, tr.bg-gray-50 { background: var(--card2) !important; }
+
+/* ---------- details / code ---------- */
+code, pre { background: var(--card2) !important; color: var(--txt) !important; border-radius: 6px; padding: 1px 5px; }
+details summary { color: var(--mut); cursor: pointer; }
+a { color: var(--cold); }
+.text-blue-600.hover\:underline, a.underline { color: var(--cold) !important; }
+
+/* ---------- Plotly-hover ---------- */
+.js-plotly-plot .plotly .hoverlayer .hovertext rect { fill: var(--card2) !important; }
+.js-plotly-plot .plotly .modebar { background: transparent !important; }
+.js-plotly-plot .plotly .modebar-btn path { fill: var(--mut) !important; }

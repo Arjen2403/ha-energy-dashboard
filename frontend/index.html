@@ -1,244 +1,390 @@
 <!DOCTYPE html>
 <html lang="nl">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <link rel="manifest" href="/manifest.json">
-    <link rel="apple-touch-icon" href="/apple-touch-icon.png">
-    <link rel="icon" type="image/x-icon" href="/favicon.ico">
-    <meta name="apple-mobile-web-app-capable" content="yes">
-    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-    <meta name="apple-mobile-web-app-title" content="Energy">
-    <meta name="theme-color" content="#3b82f6">
-    <title>Overzicht — HA Energy Dashboard</title>
-    <script src="https://cdn.tailwindcss.com"></script>
-    <script src="/shared.js"></script>
-    <script src="/shared-insights.js"></script>
-    <script defer src="https://unpkg.com/alpinejs@3.13.0/dist/cdn.min.js"></script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="manifest" href="/manifest.json">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="icon" type="image/x-icon" href="/favicon.ico">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Energy">
+<meta name="theme-color" content="#0f1420">
+<title>Overzicht — HA Energy Dashboard</title>
+<link rel="stylesheet" href="/theme.css">
+<script src="/theme.js"></script>
+<style>
+  .wrap{max-width:1180px;margin:0 auto;padding:0 16px 24px}
+  .head{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:14px}
+  .head h1{font-size:20px;margin:0;font-weight:650}
+  .pill{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:999px;background:var(--card2);color:var(--mut);font-size:12px}
+  .dot{width:8px;height:8px;border-radius:50%;background:var(--mut)}
+  .dot.on{background:var(--ok);box-shadow:0 0 8px var(--ok)} .dot.warn{background:var(--warn)}
+  .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin-bottom:14px}
+  .kpi{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 14px;text-decoration:none;color:inherit;display:block}
+  a.kpi:hover{border-color:var(--cold)}
+  .kpi .l{color:var(--mut);font-size:12px;text-transform:uppercase;letter-spacing:.04em}
+  .kpi .v{font-size:24px;font-weight:700;margin-top:2px;font-variant-numeric:tabular-nums}
+  .kpi .s{color:var(--mut);font-size:12px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px}
+  .card h2{font-size:14px;margin:0 0 10px;color:var(--mut);font-weight:600;text-transform:uppercase;letter-spacing:.05em}
+  .grid{display:grid;grid-template-columns:2.2fr 1fr;gap:14px;margin-bottom:14px}
+  @media (max-width:960px){.grid{grid-template-columns:1fr}}
+  svg text{font-family:inherit}
+  .node{cursor:pointer}
+  .node .box{fill:var(--card2);stroke:var(--line);stroke-width:1.5;transition:stroke .15s}
+  .node:hover .box{stroke:var(--cold);stroke-width:2.5}
+  .node .t{fill:var(--mut);font-size:13px}
+  .node .v{fill:var(--txt);font-size:18px;font-weight:700}
+  .node .s{fill:var(--mut);font-size:12px}
+  .pipe{fill:none;stroke-width:7;stroke-linecap:round;stroke:#222c42}
+  .flow{fill:none;stroke-width:3.5;stroke-dasharray:7 13;stroke-linecap:round;opacity:0}
+  .flow.on{opacity:.95;animation:flow 1.1s linear infinite}
+  .flow.rev{animation-direction:reverse}
+  @keyframes flow{to{stroke-dashoffset:-20}}
+  .fan{transform-box:fill-box;transform-origin:center}
+  .spin .fan{animation:spin 1.4s linear infinite}
+  @keyframes spin{to{transform:rotate(360deg)}}
+  .sunrays line{stroke:var(--pv);stroke-width:3;stroke-linecap:round;opacity:.25}
+  .sunon .sunrays line{opacity:.9}
+  .tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px}
+  .tile{display:flex;gap:10px;align-items:flex-start;background:var(--card);border:1px solid var(--line);border-radius:14px;
+        padding:12px;text-decoration:none;color:var(--txt);transition:border-color .15s,transform .15s}
+  .tile:hover{border-color:var(--cold);transform:translateY(-1px)}
+  .tile .ic{font-size:22px;line-height:1;width:28px;text-align:center}
+  .tile b{display:block;font-size:14px}
+  .tile span{color:var(--mut);font-size:12px}
+  .advice{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+  .advice li{background:var(--card2);border-left:4px solid var(--mut);border-radius:8px;padding:9px 11px;font-size:13px}
+  .advice li.ok{border-color:var(--ok)} .advice li.warn{border-color:var(--warn)} .advice li.bad{border-color:var(--bad)} .advice li.info{border-color:var(--cold)}
+  .advice b{display:block;margin-bottom:2px}
+  .legend{display:flex;gap:14px;flex-wrap:wrap;color:var(--mut);font-size:12px;margin-top:6px}
+  .legend i{display:inline-block;width:18px;height:4px;border-radius:2px;margin-right:5px;vertical-align:middle}
+  .banner{background:#3a2f12;color:var(--warn);border:1px solid #6b5520;border-radius:10px;padding:8px 12px;margin-bottom:12px;display:none}
+</style>
 </head>
-<body class="bg-gray-50 text-gray-900">
+<body>
+<div class="wrap">
+  <div class="head">
+    <h1>Huis — live energieschema</h1>
+    <div style="display:flex;gap:8px;flex-wrap:wrap">
+      <span class="pill"><span class="dot" id="dotState"></span><span id="txtState">—</span></span>
+      <span class="pill" id="txtUpdated">—</span>
+    </div>
+  </div>
+  <div class="banner" id="banner"></div>
 
-<nav class="bg-white shadow px-6 py-3 flex gap-6 mb-6 flex-wrap">
-    <span class="font-bold text-blue-600">HA Energy Dashboard</span>
-    <a href="/index.html" class="text-blue-600 font-semibold">Overzicht</a>
-    <a href="/now.html" class="text-gray-500 hover:text-blue-600">Nu</a>
-    <a href="/flows.html" class="text-gray-500 hover:text-blue-600">Energiestromen</a>
-    <a href="/costs.html" class="text-gray-500 hover:text-blue-600">Kosten</a>
-    <a href="/heatpump.html" class="text-gray-500 hover:text-blue-600">Warmtepomp</a>
-    <a href="/hpstatus.html" class="text-gray-500 hover:text-blue-600">WP-status</a>
-    <a href="/hpschema.html" class="text-gray-500 hover:text-blue-600">WP-schema</a>
-    <a href="/solar.html" class="text-gray-500 hover:text-blue-600">Zon</a>
-    <a href="/strategy.html" class="text-gray-500 hover:text-blue-600">Strategie</a>
-    <a href="/grid.html" class="text-gray-500 hover:text-blue-600">Net / Fases</a>
-</nav>
+  <div class="kpis">
+    <a class="kpi" href="/grid.html"><div class="l">Net</div><div class="v" id="kGrid">–</div><div class="s" id="kGridS">–</div></a>
+    <a class="kpi" href="/solar.html"><div class="l">Zon</div><div class="v" id="kPv" style="color:var(--pv)">–</div><div class="s" id="kPvS">–</div></a>
+    <a class="kpi" href="/now.html"><div class="l">Huis</div><div class="v" id="kHouse">–</div><div class="s">totaal verbruik nu</div></a>
+    <a class="kpi" href="/hpschema.html"><div class="l">Warmtepomp</div><div class="v" id="kHp">–</div><div class="s" id="kHpS">–</div></a>
+    <a class="kpi" href="/costs.html"><div class="l">Kosten vandaag</div><div class="v" id="kCost">–</div><div class="s" id="kCostS">–</div></a>
+    <div class="kpi"><div class="l">Buiten</div><div class="v" id="kOut">–</div><div class="s" id="kPrice">–</div></div>
+  </div>
 
-<div class="max-w-6xl mx-auto px-6" x-data="homeApp()" x-init="load()">
+  <div class="grid">
+    <div class="card">
+      <h2>Huisschema — klik op een onderdeel</h2>
+      <svg viewBox="0 0 1000 560" width="100%" id="schema" role="img" aria-label="Live energieschema van het huis">
+        <defs>
+          <linearGradient id="tankFill" x1="0" y1="1" x2="0" y2="0">
+            <stop offset="0" stop-color="#4aa3ff"/><stop offset="1" stop-color="#ff6b4a"/>
+          </linearGradient>
+          <clipPath id="tankClip"><rect x="736" y="372" width="64" height="118" rx="26"/></clipPath>
+        </defs>
 
-    <div class="flex items-center justify-between mb-4 flex-wrap gap-2">
-        <h1 class="text-2xl font-bold">Overzicht</h1>
-        <div class="text-sm text-gray-500">
-            Alles in één oogopslag · <span x-text="loading ? 'laden…' : ('bijgewerkt ' + lastUpdate)"></span>
-        </div>
+        <!-- huiscontour -->
+        <path d="M300 205 L620 38 L940 205 L940 535 L300 535 Z" fill="#131a29" stroke="#2a3550" stroke-width="2"/>
+        <text x="620" y="96" text-anchor="middle" fill="#8a97b3" font-size="13" letter-spacing=".1em">WONING</text>
+
+        <!-- leidingen (achtergrond) -->
+        <path class="pipe" id="pSun"  d="M150 175 C 250 190, 300 250, 392 268"/>
+        <path class="pipe" id="pGrid" d="M150 430 C 250 420, 300 340, 392 318"/>
+        <path class="pipe" d="M500 270 C 545 230, 560 170, 600 160"/>
+        <path class="pipe" d="M505 293 L600 250"/>
+        <path class="pipe" d="M505 312 C 545 330, 560 340, 600 340"/>
+        <path class="pipe" d="M500 278 C 600 210, 680 175, 735 175"/>
+        <path class="pipe" d="M790 215 L790 365"/>
+        <path class="pipe" d="M745 215 C 700 330, 520 470, 470 490"/>
+
+        <!-- energiestromen (geanimeerd) -->
+        <path class="flow" id="fSun"  stroke="#facc15" d="M150 175 C 250 190, 300 250, 392 268"/>
+        <path class="flow" id="fGrid" stroke="#4aa3ff" d="M150 430 C 250 420, 300 340, 392 318"/>
+        <path class="flow" id="fQuo"  stroke="#b8c2d9" d="M500 270 C 545 230, 560 170, 600 160"/>
+        <path class="flow" id="fDish" stroke="#b8c2d9" d="M505 293 L600 250"/>
+        <path class="flow" id="fRest" stroke="#b8c2d9" d="M505 312 C 545 330, 560 340, 600 340"/>
+        <path class="flow" id="fHp"   stroke="#b8c2d9" d="M500 278 C 600 210, 680 175, 735 175"/>
+        <path class="flow" id="fDhw"  stroke="#ff6b4a" d="M790 215 L790 365"/>
+        <path class="flow" id="fHeat" stroke="#ffb347" d="M745 215 C 700 330, 520 470, 470 490"/>
+
+        <!-- ZON -->
+        <a href="/solar.html" class="node" id="nSun">
+          <g class="sunrays" transform="translate(95 70)">
+            <line x1="0" y1="-44" x2="0" y2="-34"/><line x1="0" y1="34" x2="0" y2="44"/>
+            <line x1="-44" y1="0" x2="-34" y2="0"/><line x1="34" y1="0" x2="44" y2="0"/>
+            <line x1="-31" y1="-31" x2="-24" y2="-24"/><line x1="24" y1="24" x2="31" y2="31"/>
+            <line x1="-31" y1="31" x2="-24" y2="24"/><line x1="24" y1="-24" x2="31" y2="-31"/>
+          </g>
+          <circle cx="95" cy="70" r="26" fill="#facc15" id="sunDisc" opacity=".35"/>
+          <g transform="translate(40 130)">
+            <rect class="box" x="0" y="0" width="120" height="90" rx="12"/>
+            <path d="M14 30 L106 30 M14 48 L106 48 M45 14 L40 64 M75 14 L80 64" stroke="#3a4a6c" stroke-width="2"/>
+            <rect x="14" y="14" width="92" height="50" rx="4" fill="none" stroke="#3a4a6c" stroke-width="2"/>
+            <text class="v" x="60" y="84" text-anchor="middle" id="tSun">–</text>
+          </g>
+          <text class="t" x="100" y="240" text-anchor="middle">Zonnepanelen</text>
+        </a>
+
+        <!-- NET -->
+        <a href="/grid.html" class="node" id="nGrid">
+          <g transform="translate(40 380)">
+            <rect class="box" x="0" y="0" width="120" height="100" rx="12"/>
+            <path d="M60 14 L42 70 M60 14 L78 70 M46 36 L74 36 M43 54 L77 54 M32 24 L88 24" stroke="#6f7fa3" stroke-width="2.5" fill="none" stroke-linecap="round"/>
+            <text class="v" x="60" y="92" text-anchor="middle" id="tGrid">–</text>
+          </g>
+          <text class="t" x="100" y="500" text-anchor="middle" id="tGridDir">Elektriciteitsnet</text>
+          <text class="s" x="100" y="518" text-anchor="middle" id="tGridPrice">–</text>
+        </a>
+
+        <!-- HUIS / METERKAST -->
+        <a href="/now.html" class="node" id="nHouse">
+          <circle class="box" cx="448" cy="293" r="58"/>
+          <text class="t" x="448" y="276" text-anchor="middle">Huis</text>
+          <text class="v" x="448" y="300" text-anchor="middle" id="tHouse">–</text>
+          <text class="s" x="448" y="320" text-anchor="middle">verbruik nu</text>
+        </a>
+
+        <!-- APPARATEN -->
+        <a href="/now.html" class="node">
+          <rect class="box" x="600" y="138" width="110" height="46" rx="10"/>
+          <text class="t" x="612" y="157">Quooker</text>
+          <text class="s" x="612" y="175" id="tQuo" style="fill:#e6ebf5;font-weight:600">–</text>
+        </a>
+        <a href="/now.html" class="node">
+          <rect class="box" x="600" y="228" width="110" height="46" rx="10"/>
+          <text class="t" x="612" y="247">Vaatwasser</text>
+          <text class="s" x="612" y="265" id="tDish" style="fill:#e6ebf5;font-weight:600">–</text>
+        </a>
+        <a href="/now.html" class="node">
+          <rect class="box" x="600" y="318" width="110" height="46" rx="10"/>
+          <text class="t" x="612" y="337">Overig</text>
+          <text class="s" x="612" y="355" id="tRest" style="fill:#e6ebf5;font-weight:600">–</text>
+        </a>
+
+        <!-- WARMTEPOMP -->
+        <a href="/hpschema.html" class="node" id="nHp">
+          <rect class="box" x="735" y="130" width="195" height="85" rx="12"/>
+          <circle cx="775" cy="172" r="26" fill="none" stroke="#3a4a6c" stroke-width="2"/>
+          <g class="fan"><path d="M775 150 C 785 160, 785 168, 775 172 C 765 168, 765 160, 775 150 Z M797 172 C 787 182, 779 182, 775 172 C 779 162, 787 162, 797 172 Z M775 194 C 765 184, 765 176, 775 172 C 785 176, 785 184, 775 194 Z M753 172 C 763 162, 771 162, 775 172 C 771 182, 763 182, 753 172 Z" fill="#4a5b80"/></g>
+          <text class="t" x="810" y="155">Warmtepomp</text>
+          <text class="v" x="810" y="180" id="tHp">–</text>
+          <text class="s" x="810" y="200" id="tHpMode">–</text>
+        </a>
+
+        <!-- BOILER -->
+        <a href="/hpstatus.html" class="node" id="nTank">
+          <rect class="box" x="720" y="360" width="210" height="142" rx="14"/>
+          <rect x="736" y="372" width="64" height="118" rx="26" fill="#0f1420" stroke="#3a4a6c" stroke-width="2"/>
+          <rect id="tankLevel" x="736" y="490" width="64" height="0" fill="url(#tankFill)" clip-path="url(#tankClip)"/>
+          <text class="t" x="812" y="392">Boiler</text>
+          <text class="v" x="812" y="420" id="tTank">–</text>
+          <text class="s" x="812" y="442" id="tTankMode">–</text>
+          <text class="s" x="812" y="462" id="tTankHint"></text>
+        </a>
+
+        <!-- VLOERVERWARMING -->
+        <a href="/heatpump.html" class="node">
+          <path d="M330 505 q 15 -14 30 0 t 30 0 t 30 0 t 30 0 t 30 0 t 30 0 t 30 0 t 30 0 t 30 0 t 30 0 t 30 0 t 30 0 t 30 0 t 30 0 t 30 0 t 30 0 t 30 0 t 30 0 t 30 0"
+                fill="none" stroke="#3a3328" stroke-width="5" id="floorPipe" stroke-linecap="round"/>
+          <text class="t" x="330" y="528" id="tHeat">Vloerverwarming</text>
+        </a>
+      </svg>
+      <div class="legend">
+        <span><i style="background:#facc15"></i>zon</span>
+        <span><i style="background:#4aa3ff"></i>van het net</span>
+        <span><i style="background:#3ddc97"></i>naar het net</span>
+        <span><i style="background:#ff6b4a"></i>warm water laden</span>
+        <span><i style="background:#ffb347"></i>verwarmen</span>
+      </div>
     </div>
 
-    <p class="text-sm text-gray-500 italic mb-4">Eén headline per onderdeel. Klik een kaart voor de details. De vergelijking zet de huidige periode af tegen de vorige even lange periode.</p>
-
-    <!-- Periode-toggle voor de vergelijking -->
-    <div class="mb-6 flex gap-2 items-center">
-        <span class="text-sm text-gray-500">Vergelijk:</span>
-        <template x-for="p in periods" :key="p.value">
-            <button @click="setPeriod(p.value)"
-                :class="period === p.value ? 'bg-blue-600 text-white' : 'bg-white text-gray-700 hover:bg-gray-100'"
-                class="px-3 py-1 rounded border border-gray-300 text-sm transition" x-text="p.label"></button>
-        </template>
+    <div class="card">
+      <h2>Nu belangrijk</h2>
+      <ul class="advice" id="advice"><li class="info"><b>Laden…</b>Gegevens worden opgehaald.</li></ul>
     </div>
+  </div>
 
-    <!-- Domein-kaarten -->
-    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 mb-8">
-        <template x-for="c in cards" :key="c.key">
-            <a :href="c.href"
-               class="block bg-white p-4 rounded shadow border-l-4 hover:shadow-md transition"
-               :style="'border-color:' + c.color">
-                <div class="text-xs uppercase tracking-wide text-gray-500" x-text="c.label"></div>
-                <div class="text-2xl font-bold mt-1 text-gray-900" x-text="c.value"></div>
-                <div class="mt-0.5" x-show="c.deltaHtml" x-html="c.deltaHtml"></div>
-                <div class="text-sm text-gray-600 mt-1" x-text="c.insight"></div>
-            </a>
-        </template>
+  <div class="card">
+    <h2>Pagina's</h2>
+    <div class="tiles">
+      <a class="tile" href="/now.html"><div class="ic">⚡</div><div><b>Nu</b><span id="sNow">live verbruik &amp; Sankey</span></div></a>
+      <a class="tile" href="/flows.html"><div class="ic">🔁</div><div><b>Energiestromen</b><span id="sFlows">import, export, zon per dag</span></div></a>
+      <a class="tile" href="/costs.html"><div class="ic">€</div><div><b>Kosten</b><span id="sCosts">kosten per dag</span></div></a>
+      <a class="tile" href="/hpschema.html"><div class="ic">🌀</div><div><b>WP-schema</b><span id="sHpSchema">live warmtepompschema</span></div></a>
+      <a class="tile" href="/heatpump.html"><div class="ic">🌡️</div><div><b>Warmtepomp</b><span id="sHp">COP &amp; temperaturen</span></div></a>
+      <a class="tile" href="/hpstatus.html"><div class="ic">🚿</div><div><b>WP-status</b><span id="sHpStatus">tapwater &amp; verwarming aan/uit</span></div></a>
+      <a class="tile" href="/solar.html"><div class="ic">☀️</div><div><b>Zon</b><span id="sSolar">opbrengst &amp; eigen gebruik</span></div></a>
+      <a class="tile" href="/grid.html"><div class="ic">🔌</div><div><b>Net / Fases</b><span id="sGrid">fasebalans &amp; spanning</span></div></a>
+      <a class="tile" href="/strategy.html"><div class="ic">🧭</div><div><b>Strategie</b><span>Essent vast vs dynamisch, batterij</span></div></a>
+      <a class="tile" href="/insights.html"><div class="ic">💡</div><div><b>Inzichten</b><span>alles in één oogopslag</span></div></a>
+      <a class="tile" href="/mobile.html"><div class="ic">📱</div><div><b>Mobiel</b><span>compacte telefoonweergave</span></div></a>
     </div>
-
-    <!-- Aanbevelingen -->
-    <div class="bg-white p-4 rounded shadow">
-        <h2 class="text-sm font-semibold text-gray-700 mb-3">Belangrijkste aanbevelingen</h2>
-        <div x-html="recsHtml"></div>
-    </div>
-
+  </div>
 </div>
 
 <script>
-function homeApp() {
-    return {
-        cards: [],
-        recs: [],
-        loading: true,
-        lastUpdate: '–',
-        period: 'week',
-        periods: [{ value: 'week', label: 'Week' }, { value: 'maand', label: 'Maand' }],
+(function () {
+  "use strict";
+  const $ = (id) => document.getElementById(id);
+  const W = (v) => v == null ? "–" : (Math.abs(v) >= 1000 ? (v / 1000).toFixed(2) + " kW" : Math.round(v) + " W");
+  const eur = (v) => v == null ? "–" : (v < 0 ? "−€ " : "€ ") + Math.abs(v).toFixed(2);
+  const kwh = (v) => v == null ? "–" : v.toFixed(1) + " kWh";
+  const TANK = "sensor.boiler_dhw_current_intern_temperature";
+  const DHW = "binary_sensor.boiler_dhw_charging";
+  const HEAT = "binary_sensor.boiler_heating_active";
 
-        get recsHtml() { return window.ES ? ES.recList(this.recs) : ''; },
+  async function getJSON(url) {
+    const r = await fetch(url, { cache: "no-store" });
+    if (!r.ok) throw new Error(url + " → " + r.status);
+    return r.json();
+  }
+  function setFlow(id, on, opts = {}) {
+    const el = $(id);
+    el.classList.toggle("on", !!on);
+    el.classList.toggle("rev", !!opts.rev);
+    if (opts.color) el.setAttribute("stroke", opts.color);
+    if (opts.speed) el.style.animationDuration = opts.speed + "s";
+  }
+  // sneller stromen bij meer vermogen (0,5 s .. 2 s)
+  const speed = (w) => w == null ? 1.2 : Math.max(0.5, Math.min(2, 2 - Math.log10(Math.max(1, Math.abs(w))) / 2.2));
 
-        setPeriod(p) { this.period = p; this.load(); },
+  function render(ov, hp, costs, flows, grid) {
+    const k = (ov && ov.kpi) || {};
+    const ent = (hp && hp.entities) || {};
+    const val = (e) => ent[e] ? ent[e].value : null;
+    const st = (e) => ent[e] ? ent[e].state : null;
 
-        fW(v) { return ES.fmt.w(v); },
-        fKwh(v) { return ES.fmt.kwh(v); },
-        fEur(v) { return ES.fmt.eur(v); },
-        fPrice(v) { return ES.fmt.price(v); },
-        hhmm(h) { return String(h).padStart(2, '0') + ':00'; },
-        tone(t) { return { good: '#16a34a', warn: '#f59e0b', bad: '#dc2626', info: '#3b82f6' }[t] || '#6b7280'; },
-        sum(arr, f) { return (arr || []).reduce((a, x) => a + (f(x) || 0), 0); },
+    // --- KPI's ---
+    const g = k.grid_w;
+    $("kGrid").textContent = W(g == null ? null : Math.abs(g));
+    $("kGrid").style.color = g == null ? "" : (g > 0 ? "var(--imp)" : "var(--exp)");
+    $("kGridS").textContent = g == null ? "–" : (g > 0 ? "van het net" : "naar het net");
+    $("kPv").textContent = W(k.pv_w);
+    $("kHouse").textContent = W(k.house_w);
+    $("kHp").textContent = W(k.heatpump_w);
+    $("kOut").textContent = k.outside_temp_c == null ? "–" : k.outside_temp_c.toFixed(1) + " °C";
+    $("kPrice").textContent = k.import_price_eur_per_kwh == null ? "stroomprijs –"
+      : "stroom € " + k.import_price_eur_per_kwh.toFixed(3) + "/kWh";
 
-        // Delta-badge (huidige vs vorige periode). higherIsWorse: true = hoger is slechter.
-        deltaOf(cur, prev, higherIsWorse) {
-            if (cur == null || prev == null || !window.ES) return '';
-            const cmp = ES.compare(cur, prev, higherIsWorse);
-            return cmp ? ES.deltaBadge(cmp, 'vs vorige ' + this.period) : '';
-        },
+    const today = costs && costs.days && costs.days.length ? costs.days[costs.days.length - 1] : null;
+    $("kCost").textContent = costs ? eur(costs.total_net_eur) : "–";
+    $("kCostS").textContent = today ? `${kwh(today.import_kwh)} in · ${kwh(today.export_kwh)} uit` : "–";
 
-        async grab(url) {
-            try { const r = await fetch(url); return r.ok ? await r.json() : null; }
-            catch (e) { return null; }
-        },
+    let pvToday = null, impToday = null, expToday = null;
+    if (flows && flows.rows) {
+      pvToday = flows.rows.reduce((s, r) => s + (r.pv_kwh || 0), 0);
+      impToday = flows.rows.reduce((s, r) => s + (r.import_kwh || 0), 0);
+      expToday = flows.rows.reduce((s, r) => s + (r.export_kwh || 0), 0);
+    }
+    $("kPvS").textContent = pvToday == null ? "–" : "vandaag " + kwh(pvToday);
 
-        async load() {
-            this.loading = true;
-            const N = this.period === 'week' ? 7 : 30;
-            const now = new Date();
-            const iso = ms => new Date(ms).toISOString().slice(0, 19);
-            const cur = `range=custom&from=${iso(now - N * 864e5)}&to=${iso(now.getTime())}`;
-            const prev = `range=custom&from=${iso(now - 2 * N * 864e5)}&to=${iso(now - N * 864e5)}`;
-            const label = this.period === 'week' ? '7d' : '30d';
+    // --- schema: zon / net / huis ---
+    const pv = k.pv_w || 0;
+    $("tSun").textContent = W(k.pv_w);
+    $("nSun").classList.toggle("sunon", pv > 20);
+    $("sunDisc").setAttribute("opacity", pv > 20 ? "1" : ".35");
+    setFlow("fSun", pv > 20, { speed: speed(pv) });
 
-            const [ov, grid, dhw, strat, costsC, costsP, solarC, solarP, hpC, hpP] = await Promise.all([
-                this.grab('/api/overview'),
-                this.grab('/api/grid/live'),
-                this.grab('/api/heatpump/status/dhw_pattern?range=30d'),
-                this.grab('/api/strategy?range=7d&battery_kwh=10'),
-                this.grab('/api/costs?' + cur), this.grab('/api/costs?' + prev),
-                this.grab('/api/solar?' + cur), this.grab('/api/solar?' + prev),
-                this.grab('/api/heatpump?' + cur), this.grab('/api/heatpump?' + prev),
-            ]);
+    $("tGrid").textContent = W(g == null ? null : Math.abs(g));
+    $("tGridDir").textContent = g == null ? "Elektriciteitsnet" : (g > 0 ? "Net → huis" : "Huis → net");
+    $("tGridPrice").textContent = k.import_price_eur_per_kwh == null ? "" : "€ " + k.import_price_eur_per_kwh.toFixed(3) + "/kWh";
+    setFlow("fGrid", g != null && Math.abs(g) > 20, { rev: g < 0, color: g < 0 ? "#3ddc97" : "#4aa3ff", speed: speed(g) });
 
-            const cards = [], recs = [];
-            const S = (a, f) => this.sum(a, f);
+    $("tHouse").textContent = W(k.house_w);
 
-            // Nu (live)
-            const k = ov && ov.kpi;
-            if (k) cards.push({
-                key: 'now', label: 'Nu', href: '/now.html',
-                value: (k.grid_w >= 0 ? this.fW(k.grid_w) + ' van net' : this.fW(-k.grid_w) + ' terug'),
-                insight: 'Zon ' + this.fW(k.pv_w) + ' · ' + this.fPrice(k.import_price_eur_per_kwh),
-                color: this.tone(k.grid_w < 0 ? 'good' : 'info'), deltaHtml: '',
-            });
+    // --- apparaten ---
+    const app = [["tQuo", "fQuo", k.quooker_w], ["tDish", "fDish", k.afwasmachine_w], ["tRest", "fRest", k.overig_w]];
+    app.forEach(([t, f, w]) => { $(t).textContent = W(w); setFlow(f, w != null && w > 15, { speed: speed(w) }); });
 
-            // Kosten (vergelijking)
-            if (costsC && costsC.days && costsC.days.length) {
-                const net = S(costsC.days, d => d.net_eur);
-                const netP = (costsP && costsP.days && costsP.days.length) ? S(costsP.days, d => d.net_eur) : null;
-                cards.push({
-                    key: 'costs', label: 'Kosten (' + label + ')', href: '/costs.html',
-                    value: this.fEur(net), insight: 'Gem. ' + this.fEur(net / costsC.days.length) + '/dag',
-                    color: this.tone(net > 0 ? 'bad' : 'good'), deltaHtml: this.deltaOf(net, netP, true),
-                });
-                if (net > 0) recs.push({ tone: 'info', text: `Netto energiekosten deze ${this.period}: ${this.fEur(net)} — grootste post is import.` });
-            }
+    // --- warmtepomp ---
+    const hpW = k.heatpump_w != null ? k.heatpump_w : val("derived.heatpump_elec_w");
+    const dhwOn = st(DHW) === "on";
+    const heatOn = st(HEAT) === "on";
+    const running = (hpW != null && hpW > 150) || dhwOn || heatOn;
+    $("tHp").textContent = W(hpW);
+    const mode = dhwOn ? "laadt warm water" : heatOn ? "verwarmt" : running ? "draait" : "stand-by";
+    $("tHpMode").textContent = mode;
+    $("kHpS").textContent = mode + (hp && hp.today && hp.today.cop ? ` · COP vandaag ${hp.today.cop.toFixed(1)}` : "");
+    $("nHp").classList.toggle("spin", running);
+    setFlow("fHp", hpW != null && hpW > 15, { speed: speed(hpW) });
+    setFlow("fDhw", dhwOn);
+    setFlow("fHeat", heatOn);
+    $("floorPipe").setAttribute("stroke", heatOn ? "#ffb347" : "#3a3328");
+    $("tHeat").textContent = heatOn ? "Vloerverwarming — aan" : "Vloerverwarming";
 
-            // Zon (vergelijking op zelfverbruik-ratio)
-            if (solarC && solarC.days && solarC.days.length) {
-                const pv = S(solarC.days, d => d.pv_kwh), sc = S(solarC.days, d => d.self_consumed_kwh);
-                const ratio = pv > 0 ? sc / pv : null;
-                let ratioP = null;
-                if (solarP && solarP.days && solarP.days.length) {
-                    const pvP = S(solarP.days, d => d.pv_kwh), scP = S(solarP.days, d => d.self_consumed_kwh);
-                    ratioP = pvP > 0 ? scP / pvP : null;
-                }
-                cards.push({
-                    key: 'solar', label: 'Zon (' + label + ')', href: '/solar.html',
-                    value: ratio != null ? (ratio * 100).toFixed(0) + '% zelfverbruik' : '–',
-                    insight: this.fKwh(pv) + ' opgewekt',
-                    color: this.tone(ratio != null && ratio >= 0.4 ? 'good' : 'warn'),
-                    deltaHtml: this.deltaOf(ratio, ratioP, false),
-                });
-                if (ratio != null && ratio < 0.4) recs.push({ tone: 'warn', text: `Zonne-zelfverbruik laag (${(ratio * 100).toFixed(0)}%) — verschuif zware apparaten naar de zonuren.` });
-            }
+    // --- boiler ---
+    const tank = val(TANK);
+    $("tTank").textContent = tank == null ? "–" : tank.toFixed(1) + " °C";
+    $("tTankMode").textContent = dhwOn ? "wordt opgewarmd" : "rust";
+    const frac = tank == null ? 0 : Math.max(0, Math.min(1, (tank - 30) / 30)); // 30..60 °C
+    const h = Math.round(118 * frac);
+    $("tankLevel").setAttribute("y", String(490 - h));
+    $("tankLevel").setAttribute("height", String(h));
+    $("tTankHint").textContent = tank == null ? "" : tank < 40 ? "laag — kans op lauw douchen" : tank < 45 ? "voldoende" : "ruim";
 
-            // Warmtepomp (vergelijking op COP)
-            if (hpC && hpC.days && hpC.days.length) {
-                const cons = S(hpC.days, d => d.consumption_total_kwh), supp = S(hpC.days, d => d.supplied_total_kwh);
-                const cop = cons > 0 ? supp / cons : null;
-                let copP = null;
-                if (hpP && hpP.days && hpP.days.length) {
-                    const cP = S(hpP.days, d => d.consumption_total_kwh), sP = S(hpP.days, d => d.supplied_total_kwh);
-                    copP = cP > 0 ? sP / cP : null;
-                }
-                cards.push({
-                    key: 'hp', label: 'Warmtepomp (' + label + ')', href: '/heatpump.html',
-                    value: cop != null ? 'COP ' + cop.toFixed(2) : '–',
-                    insight: this.fKwh(cons) + ' verbruikt',
-                    color: this.tone(cop == null ? 'info' : cop >= 3 ? 'good' : cop >= 2.5 ? 'warn' : 'bad'),
-                    deltaHtml: this.deltaOf(cop, copP, false),
-                });
-                if (cop != null && cop < 2.8) recs.push({ tone: 'warn', text: `Warmtepomp-COP ${cop.toFixed(2)} aan de lage kant — check delta-T (zie Warmtepomp).` });
-            }
+    // --- tegels ---
+    $("sNow").textContent = "huis nu " + W(k.house_w);
+    if (flows) $("sFlows").textContent = `vandaag: ${kwh(impToday)} in · ${kwh(expToday)} uit`;
+    if (costs) $("sCosts").textContent = "vandaag " + eur(costs.total_net_eur) + (today && today.contract ? " · " + today.contract : "");
+    $("sHpSchema").textContent = "nu: " + mode;
+    if (hp && hp.today && hp.today.cop) $("sHp").textContent = `COP vandaag ${hp.today.cop.toFixed(1)}`;
+    $("sHpStatus").textContent = tank == null ? "boiler –" : `boiler ${tank.toFixed(0)} °C · ${dhwOn ? "laadt" : "rust"}`;
+    if (pvToday != null) $("sSolar").textContent = "vandaag " + kwh(pvToday);
+    if (grid && grid.imbalance_pct != null) $("sGrid").textContent = "onbalans nu " + grid.imbalance_pct.toFixed(0) + " %";
 
-            // Warm water (advies)
-            const cp = dhw && dhw.charge_plan;
-            if (cp) {
-                const m = cp.morning ? this.hhmm(cp.morning.hour) : '–';
-                const e = (cp.evening_pv_ok && cp.evening_pv) ? this.hhmm(cp.evening_pv.hour) + ' (zon)'
-                    : (cp.evening_grid ? this.hhmm(cp.evening_grid.hour) : '–');
-                cards.push({
-                    key: 'dhw', label: 'Warm water', href: '/hpstatus.html',
-                    value: m + ' · ' + e, insight: 'Aanbevolen laadtijden (ochtend · avond)',
-                    color: this.tone('info'), deltaHtml: '',
-                });
-                if (cp.morning) recs.push({ tone: 'info', text: `Warm water: laad 's ochtends rond ${m} en 's avonds ${e}.` });
-            }
+    // --- advies ---
+    const adv = [];
+    if (g != null && g < -300) adv.push(["ok", "Je levert nu " + W(-g) + " terug",
+      "Goed moment voor de vaatwasser of wasmachine: eigen stroom gebruiken scheelt ~27 ct per kWh t.o.v. terugleveren."]);
+    if (g != null && g > 3000) adv.push(["warn", "Hoog verbruik van het net: " + W(g),
+      "Check of meerdere grote verbruikers tegelijk draaien."]);
+    if (tank != null && tank < 40) adv.push(["warn", "Boiler is " + tank.toFixed(0) + " °C",
+      "Kans op lauw douchen. Overweeg Comfort op 57 °C als dit vaker gebeurt."]);
+    if (dhwOn && pv < 500) adv.push(["info", "Warm water wordt nu opgewarmd met netstroom",
+      "Idealiter laadt de boiler rond het middaguur op zonnestroom."]);
+    if (dhwOn && pv >= 500) adv.push(["ok", "Warm water laadt op zonnestroom", "Precies zoals bedoeld."]);
+    if (hp && hp.cycling && hp.cycling["3h"] && hp.cycling["3h"].starts_per_h > 2) adv.push(["warn", "Warmtepomp pendelt",
+      `${hp.cycling["3h"].starts_per_h.toFixed(1)} starts per uur in de laatste 3 uur.`]);
+    if (!adv.length) adv.push(["ok", "Alles rustig", "Geen bijzonderheden op dit moment."]);
+    $("advice").innerHTML = adv.map(([c, t, s]) => `<li class="${c}"><b>${t}</b>${s}</li>`).join("");
 
-            // Fasebalans (live)
-            if (grid && grid.imbalance_pct != null) {
-                const imb = grid.imbalance_pct;
-                cards.push({
-                    key: 'grid', label: 'Fasebalans (live)', href: '/grid.html',
-                    value: imb.toFixed(0) + '% onbalans',
-                    insight: imb < 10 ? 'Goed gebalanceerd' : imb < 25 ? 'Matige onbalans' : 'Hoge onbalans',
-                    color: this.tone(imb < 10 ? 'good' : imb < 25 ? 'warn' : 'bad'), deltaHtml: '',
-                });
-                if (imb >= 25) recs.push({ tone: 'warn', text: `Hoge fase-onbalans (${imb.toFixed(0)}%) — spreid zware apparaten (zie Net / Fases).` });
-            }
+    // --- status ---
+    const ts = k.last_updated ? new Date(k.last_updated) : null;
+    const ageMin = ts ? (Date.now() - ts.getTime()) / 60000 : null;
+    $("txtUpdated").textContent = ts ? "data " + ts.toLocaleTimeString("nl-NL", { hour: "2-digit", minute: "2-digit" }) : "—";
+    $("dotState").className = "dot " + (ageMin != null && ageMin < 10 ? "on" : "warn");
+    $("txtState").textContent = ageMin != null && ageMin < 10 ? "live" : "data verouderd";
+  }
 
-            // Strategie
-            if (strat && strat.scenarios) {
-                const c = strat.scenarios.find(s => s.id === 'current');
-                const ns = strat.scenarios.find(s => s.id === 'essent');
-                const pain = (c && ns) ? ns.total_eur - c.total_eur : null;
-                const dc = strat.day_count;
-                cards.push({
-                    key: 'strategy', label: 'Strategie', href: '/strategy.html',
-                    value: pain != null ? this.fEur(pain) + (dc ? ' (' + dc + 'd)' : '') : '–',
-                    insight: 'Extra kosten 2027 bij Essent (geen saldering)',
-                    color: this.tone('bad'), deltaHtml: '',
-                });
-                if (pain != null && pain > 0.5) recs.push({ tone: 'info', text: `Na 2027: ~${this.fEur(pain)} saldering-pijn over ${dc} dagen — bekijk Strategie.` });
-            }
-
-            this.cards = cards;
-            this.recs = recs.slice(0, 5);
-            this.lastUpdate = new Date().toLocaleTimeString('nl-NL');
-            this.loading = false;
-        },
-    };
-}
+  async function load() {
+    const res = await Promise.allSettled([
+      getJSON("/api/overview"),
+      getJSON("/api/heatpump/schema/live"),
+      getJSON("/api/costs?range=today"),
+      getJSON("/api/flows?range=today"),
+      getJSON("/api/grid/live"),
+    ]);
+    const [ov, hp, costs, flows, grid] = res.map((r) => r.status === "fulfilled" ? r.value : null);
+    const failed = res.filter((r) => r.status === "rejected").length;
+    const b = $("banner");
+    b.style.display = failed ? "block" : "none";
+    b.textContent = failed ? `${failed} van de 5 gegevensbronnen gaven geen antwoord; de rest is wel bijgewerkt.` : "";
+    try { render(ov, hp, costs, flows, grid); } catch (e) { console.error(e); }
+  }
+  load();
+  setInterval(load, 30000);
+})();
 </script>
-
 </body>
 </html>

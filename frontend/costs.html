@@ -16,6 +16,8 @@
     <script src="/shared.js"></script>
     <script src="/shared-insights.js"></script>
     <script defer src="https://unpkg.com/alpinejs@3.13.0/dist/cdn.min.js"></script>
+    <link rel="stylesheet" href="/theme.css">
+    <script src="/theme.js"></script>
 </head>
 <body class="bg-gray-50 text-gray-900">
 
@@ -72,7 +74,7 @@
     <div x-show="!loading && !error && days.length > 0"
          class="bg-white p-4 rounded shadow mb-6">
         <h2 class="text-sm text-gray-500 mb-2">Daily cost decomposition</h2>
-        <p class="text-xs text-gray-500 italic mb-3">Kosten per dag opgesplitst per component. Blauw = wat je voor import betaalde. Groen onder nul = opbrengst teruglevering. Grijs = netto vaste kosten per dag (leverancier + netbeheer − vermindering energiebelasting). Zwarte lijn = netto totaal. T/m 28-12-2026 Vandebron dynamisch (met saldering); vanaf 29-12-2026 Essent 1 jaar vast (normaal €0,20295 / dal €0,20053 + energiebelasting; teruglevering vanaf 2027 netto €0,0378/kWh).</p>
+        <p class="text-xs text-gray-500 italic mb-3">Kosten per dag opgesplitst per component. Blauw = wat je voor import betaalde. Groen onder nul = opbrengst teruglevering. Grijs = netto vaste kosten per dag (leverancier + netbeheer − vermindering energiebelasting). Witte lijn = netto totaal. T/m 28-12-2026 Vandebron dynamisch (met saldering); vanaf 29-12-2026 Essent 1 jaar vast (normaal €0,20295 / dal €0,20053 + energiebelasting; teruglevering vanaf 2027 netto €0,0378/kWh).</p>
         <div id="costs-chart" class="h-96"></div>
     </div>
 
