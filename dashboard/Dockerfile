@@ -1,8 +1,9 @@
 ARG BUILD_FROM=ghcr.io/home-assistant/aarch64-base-python:3.11-alpine3.19
 FROM $BUILD_FROM
 
-# git nodig om de dashboard repo te clonen tijdens build
-RUN apk add --no-cache git
+# git nodig om de dashboard repo te clonen tijdens build;
+# rclone voor de export naar Google Drive (backend/export_daily.py)
+RUN apk add --no-cache git rclone
 
 # Repository config
 ARG REPO_URL=https://github.com/Arjen2403/ha-energy-dashboard.git
@@ -34,4 +35,4 @@ ENV HA_DB_PATH=/config/home-assistant_v2.db
 COPY run.sh /
 RUN chmod +x /run.sh
 
-CMD ["/run.sh"]
+CMD ["/run.sh"]
