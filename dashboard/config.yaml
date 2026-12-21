@@ -1,5 +1,5 @@
 name: HA Energy Dashboard
-version: "0.2.0"
+version: "0.3.0"
 slug: ha_energy_dashboard
 description: Browser-native energy dashboard for full-electric homes
 url: https://github.com/Arjen2403/ha-energy-dashboard
@@ -10,6 +10,7 @@ ports:
   8000/tcp: 8099
 ports_description:
   8000/tcp: Dashboard UI (default external port 8099)
+homeassistant_api: true
 map:
   - config:ro
 options:
@@ -17,8 +18,22 @@ options:
   rclone_token: ""
   drive_folder: HA-Energy-Export
   export_interval_hours: 6
+  pv_latitude: 53.276
+  pv_longitude: 6.693
+  pv_declination: 35
+  pv_azimuth: 0
+  pv_kwp: 0
+  dhw_boost_enabled: false
+  dhw_boost_max_c: 60
 schema:
   drive_export_enabled: bool
   rclone_token: password
   drive_folder: str
   export_interval_hours: int(1,24)
+  pv_latitude: float
+  pv_longitude: float
+  pv_declination: int(0,90)
+  pv_azimuth: int(-180,180)
+  pv_kwp: float(0,50)
+  dhw_boost_enabled: bool
+  dhw_boost_max_c: int(45,65)

@@ -61,6 +61,27 @@
   .legend{display:flex;gap:14px;flex-wrap:wrap;color:var(--mut);font-size:12px;margin-top:6px}
   .legend i{display:inline-block;width:18px;height:4px;border-radius:2px;margin-right:5px;vertical-align:middle}
   .banner{background:#3a2f12;color:var(--warn);border:1px solid #6b5520;border-radius:10px;padding:8px 12px;margin-bottom:12px;display:none}
+  .seg{display:inline-flex;background:var(--card2);border:1px solid var(--line);border-radius:999px;padding:2px}
+  .seg button{background:transparent!important;border:0!important;color:var(--mut)!important;padding:4px 12px;border-radius:999px;font-size:12px;cursor:pointer}
+  .seg button.on{background:#2b5fa8!important;color:#fff!important}
+  .cardhead{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px}
+  .cardhead h2{margin:0}
+  .replay{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:10px;padding-top:10px;border-top:1px solid var(--line)}
+  .btn{background:var(--card2);border:1px solid var(--line);color:var(--txt);border-radius:999px;padding:5px 12px;font-size:12px;cursor:pointer}
+  .btn:hover{border-color:var(--cold)} .btn.on{background:#2b5fa8;border-color:#2b5fa8;color:#fff}
+  .btn.primary{background:#2b5fa8;border-color:#2b5fa8;color:#fff;font-weight:600}
+  .btn.danger{border-color:#7a2a3a;color:#ffb3c0}
+  .btn:disabled{opacity:.5;cursor:not-allowed}
+  input[type=range].slider{flex:1;min-width:160px;accent-color:var(--cold)}
+  .tlabel{font-variant-numeric:tabular-nums;color:var(--txt);font-weight:600;min-width:120px}
+  .side{display:flex;flex-direction:column;gap:14px}
+  .muted{color:var(--mut);font-size:12px}
+  .big{font-size:22px;font-weight:700}
+  .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+  .confirm{background:var(--card2);border:1px solid var(--warn);border-radius:10px;padding:10px;margin-top:8px;display:none}
+  .warnline{color:var(--warn);font-size:12px;margin-top:6px}
+  .bars rect.pv{fill:#facc15;opacity:.85} .bars rect.base{fill:#4a5b80} .bars rect.best{fill:none;stroke:#3ddc97;stroke-width:2}
+  select.sel{background:var(--card2);color:var(--txt);border:1px solid var(--line);border-radius:8px;padding:4px 8px}
 </style>
 </head>
 <body>
@@ -85,7 +106,14 @@
 
   <div class="grid">
     <div class="card">
-      <h2>Huisschema — klik op een onderdeel</h2>
+      <div class="cardhead">
+        <h2>Huisschema — klik op een onderdeel</h2>
+        <div class="seg" id="modeSeg">
+          <button data-mode="w" class="on">Nu (W)</button>
+          <button data-mode="kwh">kWh</button>
+          <button data-mode="eur">€</button>
+        </div>
+      </div>
       <svg viewBox="0 0 1000 560" width="100%" id="schema" role="img" aria-label="Live energieschema van het huis">
         <defs>
           <linearGradient id="tankFill" x1="0" y1="1" x2="0" y2="0">
@@ -152,7 +180,7 @@
           <circle class="box" cx="448" cy="293" r="58"/>
           <text class="t" x="448" y="276" text-anchor="middle">Huis</text>
           <text class="v" x="448" y="300" text-anchor="middle" id="tHouse">–</text>
-          <text class="s" x="448" y="320" text-anchor="middle">verbruik nu</text>
+          <text class="s" x="448" y="320" text-anchor="middle" id="tHouseSub">verbruik nu</text>
         </a>
 
         <!-- APPARATEN -->
@@ -207,11 +235,60 @@
         <span><i style="background:#ff6b4a"></i>warm water laden</span>
         <span><i style="background:#ffb347"></i>verwarmen</span>
       </div>
+      <div class="replay">
+        <button class="btn on" id="btnLive">● Live</button>
+        <button class="btn" id="btnToday">Vandaag</button>
+        <button class="btn" id="btnYesterday">Gisteren</button>
+        <input type="date" id="replayDate" class="sel">
+        <button class="btn" id="btnPlay" disabled>▶</button>
+        <input type="range" class="slider" id="replaySlider" min="0" max="287" value="0" disabled>
+        <span class="tlabel" id="replayLabel">live</span>
+      </div>
+      <div class="muted" id="modeNote" style="margin-top:6px"></div>
     </div>
 
-    <div class="card">
-      <h2>Nu belangrijk</h2>
-      <ul class="advice" id="advice"><li class="info"><b>Laden…</b>Gegevens worden opgehaald.</li></ul>
+    <div class="side">
+      <div class="card">
+        <h2>Nu belangrijk</h2>
+        <ul class="advice" id="advice"><li class="info"><b>Laden…</b>Gegevens worden opgehaald.</li></ul>
+      </div>
+
+      <div class="card" id="boostCard">
+        <h2>Warm water nu laden</h2>
+        <div id="boostOff" class="muted" style="display:none"></div>
+        <div id="boostOn">
+          <div class="row" style="justify-content:space-between">
+            <div><div class="muted">Boiler nu</div><div class="big" id="bTank">–</div></div>
+            <div style="text-align:right"><div class="muted">Laden tot</div><div class="big" id="bTargetLbl">55 °C</div></div>
+          </div>
+          <input type="range" class="slider" id="bTarget" min="40" max="60" value="55" style="width:100%;margin-top:6px">
+          <div class="muted row" style="justify-content:space-between"><span id="bMinLbl">40 °C</span><span id="bMaxLbl">max 60 °C</span></div>
+          <div class="warnline" id="bWarn"></div>
+          <div class="row" style="margin-top:8px">
+            <button class="btn primary" id="bStart">Laad tot 55 °C</button>
+            <button class="btn danger" id="bStop" style="display:none">Stop lading</button>
+          </div>
+          <div class="confirm" id="bConfirm">
+            <div id="bConfirmTxt" style="margin-bottom:8px"></div>
+            <div class="row"><button class="btn primary" id="bYes">Ja, start</button><button class="btn" id="bNo">Annuleer</button></div>
+          </div>
+          <div class="muted" id="bStatus" style="margin-top:8px"></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="cardhead">
+          <h2>Wanneer de was aanzetten?</h2>
+          <select class="sel" id="pAppl">
+            <option value="wash">Wasmachine · 2 u · 1,0 kWh</option>
+            <option value="dish">Vaatwasser · 3 u · 1,2 kWh</option>
+            <option value="wash40">Wasmachine kort · 1 u · 0,6 kWh</option>
+          </select>
+        </div>
+        <div id="pResult" class="muted">Voorspelling laden…</div>
+        <svg viewBox="0 0 360 120" width="100%" class="bars" id="pBars" style="margin-top:8px"></svg>
+        <div class="muted" id="pNote"></div>
+      </div>
     </div>
   </div>
 
@@ -244,9 +321,15 @@
   const DHW = "binary_sensor.boiler_dhw_charging";
   const HEAT = "binary_sensor.boiler_heating_active";
 
-  async function getJSON(url) {
-    const r = await fetch(url, { cache: "no-store" });
-    if (!r.ok) throw new Error(url + " → " + r.status);
+  const S = { mode: "w", live: null, day: null, replayIdx: null, playing: null, liveDay: null };
+
+  async function getJSON(url, opts) {
+    const r = await fetch(url, Object.assign({ cache: "no-store" }, opts || {}));
+    if (!r.ok) {
+      let msg = url + " → " + r.status;
+      try { const j = await r.json(); if (j && j.detail) msg = j.detail; } catch (e) { /* geen json */ }
+      throw new Error(msg);
+    }
     return r.json();
   }
   function setFlow(id, on, opts = {}) {
@@ -254,112 +337,165 @@
     el.classList.toggle("on", !!on);
     el.classList.toggle("rev", !!opts.rev);
     if (opts.color) el.setAttribute("stroke", opts.color);
-    if (opts.speed) el.style.animationDuration = opts.speed + "s";
+    el.style.animationDuration = (opts.speed || 1.2) + "s";
+    el.style.animationPlayState = opts.still ? "paused" : "running";
   }
-  // sneller stromen bij meer vermogen (0,5 s .. 2 s)
   const speed = (w) => w == null ? 1.2 : Math.max(0.5, Math.min(2, 2 - Math.log10(Math.max(1, Math.abs(w))) / 2.2));
 
-  function render(ov, hp, costs, flows, grid) {
+  // ------------------------------------------------------------------ schema
+  // st = {pv, grid, house, hp, quo, dish, rest, dhw, heat, tank, price}
+  function drawSchema(st, totals) {
+    const mode = S.mode;
+    const T = totals || null;
+    const still = mode !== "w";
+    const pv = st.pv || 0, g = st.grid;
+
+    $("nSun").classList.toggle("sunon", pv > 20);
+    $("sunDisc").setAttribute("opacity", pv > 20 ? "1" : ".35");
+    $("nHp").classList.toggle("spin", mode === "w" && ((st.hp || 0) > 150 || st.dhw || st.heat));
+
+    if (mode === "w" || !T) {
+      $("tSun").textContent = W(st.pv);
+      $("tGrid").textContent = W(g == null ? null : Math.abs(g));
+      $("tGridDir").textContent = g == null ? "Elektriciteitsnet" : (g > 0 ? "Net → huis" : "Huis → net");
+      $("tGridPrice").textContent = st.price == null ? "" : "€ " + st.price.toFixed(3) + "/kWh";
+      $("tHouse").textContent = W(st.house);
+      $("tQuo").textContent = W(st.quo); $("tDish").textContent = W(st.dish); $("tRest").textContent = W(st.rest);
+      $("tHp").textContent = W(st.hp);
+      setFlow("fSun", pv > 20, { speed: speed(pv) });
+      setFlow("fGrid", g != null && Math.abs(g) > 20, { rev: g < 0, color: g < 0 ? "#3ddc97" : "#4aa3ff", speed: speed(g) });
+      [["fQuo", st.quo], ["fDish", st.dish], ["fRest", st.rest], ["fHp", st.hp]]
+        .forEach(([f, w]) => setFlow(f, w != null && w > 15, { speed: speed(w) }));
+    } else if (mode === "kwh") {
+      const k = T.kwh;
+      $("tSun").textContent = kwh(k.pv);
+      $("tGrid").textContent = kwh(k.import);
+      $("tGridDir").textContent = `in ${kwh(k.import)} · uit ${kwh(k.export)}`;
+      $("tGridPrice").textContent = `eigen gebruik zon ${kwh(k.self_use)}`;
+      $("tHouse").textContent = kwh(k.house);
+      $("tQuo").textContent = kwh(k.quooker); $("tDish").textContent = kwh(k.dish); $("tRest").textContent = kwh(k.other);
+      $("tHp").textContent = kwh(k.heatpump);
+      setFlow("fSun", k.pv > 0.05, { still });
+      setFlow("fGrid", k.import + k.export > 0.05, { still, rev: k.export > k.import, color: k.export > k.import ? "#3ddc97" : "#4aa3ff" });
+      [["fQuo", k.quooker], ["fDish", k.dish], ["fRest", k.other], ["fHp", k.heatpump]]
+        .forEach(([f, v]) => setFlow(f, v > 0.05, { still }));
+    } else {
+      const e = T.eur;
+      $("tSun").textContent = "+" + eur(e.self_use_value).replace("€ ", "€");
+      $("tGrid").textContent = eur(e.import_cost);
+      $("tGridDir").textContent = `import ${eur(e.import_cost)} · terug +${eur(e.export_value)}`;
+      $("tGridPrice").textContent = `netto ${eur(e.net_cost)}`;
+      $("tHouse").textContent = eur(e.heatpump_cost + e.quooker_cost + e.dish_cost + e.other_cost);
+      $("tQuo").textContent = eur(e.quooker_cost); $("tDish").textContent = eur(e.dish_cost); $("tRest").textContent = eur(e.other_cost);
+      $("tHp").textContent = eur(e.heatpump_cost);
+      setFlow("fSun", e.self_use_value > 0.01, { still });
+      setFlow("fGrid", e.import_cost > 0.01, { still, color: "#4aa3ff" });
+      [["fQuo", e.quooker_cost], ["fDish", e.dish_cost], ["fRest", e.other_cost], ["fHp", e.heatpump_cost]]
+        .forEach(([f, v]) => setFlow(f, v > 0.01, { still }));
+    }
+
+    $("tHouseSub").textContent = mode === "w" ? (S.replayIdx != null ? "verbruik toen" : "verbruik nu")
+      : mode === "kwh" ? "verbruik vandaag" : "kosten verbruik";
+    const mode_ = st.dhw ? "laadt warm water" : st.heat ? "verwarmt" : ((st.hp || 0) > 150 ? "draait" : "stand-by");
+    $("tHpMode").textContent = mode === "w" ? mode_ : (mode === "kwh" ? "stroom vandaag" : "kosten vandaag");
+    setFlow("fDhw", !!st.dhw, { still: false });
+    setFlow("fHeat", !!st.heat, { still: false });
+    $("floorPipe").setAttribute("stroke", st.heat ? "#ffb347" : "#3a3328");
+    $("tHeat").textContent = st.heat ? "Vloerverwarming — aan" : "Vloerverwarming";
+
+    const tank = st.tank;
+    $("tTank").textContent = tank == null ? "–" : tank.toFixed(1) + " °C";
+    $("tTankMode").textContent = st.dhw ? "wordt opgewarmd" : "rust";
+    const frac = tank == null ? 0 : Math.max(0, Math.min(1, (tank - 30) / 30));
+    const h = Math.round(118 * frac);
+    $("tankLevel").setAttribute("y", String(490 - h));
+    $("tankLevel").setAttribute("height", String(h));
+    $("tTankHint").textContent = tank == null ? "" : tank < 40 ? "laag — kans op lauw douchen" : tank < 45 ? "voldoende" : "ruim";
+    return mode_;
+  }
+
+  function currentTotals() {
+    if (S.replayIdx != null && S.day) return S.day.totals;
+    return S.liveDay ? S.liveDay.totals : null;
+  }
+  function modeNote() {
+    const d = S.replayIdx != null && S.day ? S.day.date : (S.liveDay ? S.liveDay.date : null);
+    const n = { w: "", kwh: d ? `Totalen van ${d} (tot nu)` : "Dagtotalen laden…",
+      eur: d ? `€ van ${d}: verbruik per onderdeel tegen de stroomprijs van dat uur; zon = waarde van eigen gebruik i.p.v. terugleveren.` : "Dagtotalen laden…" };
+    $("modeNote").textContent = n[S.mode];
+  }
+
+  // ------------------------------------------------------------------ live
+  function liveState(ov, hp) {
     const k = (ov && ov.kpi) || {};
     const ent = (hp && hp.entities) || {};
     const val = (e) => ent[e] ? ent[e].value : null;
     const st = (e) => ent[e] ? ent[e].state : null;
+    return {
+      pv: k.pv_w, grid: k.grid_w, house: k.house_w,
+      hp: k.heatpump_w != null ? k.heatpump_w : val("derived.heatpump_elec_w"),
+      quo: k.quooker_w, dish: k.afwasmachine_w, rest: k.overig_w,
+      dhw: st(DHW) === "on", heat: st(HEAT) === "on", tank: val(TANK),
+      price: k.import_price_eur_per_kwh,
+    };
+  }
 
-    // --- KPI's ---
+  function renderLive(ov, hp, costs, flows, grid) {
+    const k = (ov && ov.kpi) || {};
+    const st = liveState(ov, hp);
+    S.live = { st, ov, hp };
+
+    // KPI's
     const g = k.grid_w;
     $("kGrid").textContent = W(g == null ? null : Math.abs(g));
     $("kGrid").style.color = g == null ? "" : (g > 0 ? "var(--imp)" : "var(--exp)");
     $("kGridS").textContent = g == null ? "–" : (g > 0 ? "van het net" : "naar het net");
     $("kPv").textContent = W(k.pv_w);
     $("kHouse").textContent = W(k.house_w);
-    $("kHp").textContent = W(k.heatpump_w);
+    $("kHp").textContent = W(st.hp);
     $("kOut").textContent = k.outside_temp_c == null ? "–" : k.outside_temp_c.toFixed(1) + " °C";
-    $("kPrice").textContent = k.import_price_eur_per_kwh == null ? "stroomprijs –"
-      : "stroom € " + k.import_price_eur_per_kwh.toFixed(3) + "/kWh";
-
+    $("kPrice").textContent = k.import_price_eur_per_kwh == null ? "stroomprijs –" : "stroom € " + k.import_price_eur_per_kwh.toFixed(3) + "/kWh";
     const today = costs && costs.days && costs.days.length ? costs.days[costs.days.length - 1] : null;
     $("kCost").textContent = costs ? eur(costs.total_net_eur) : "–";
     $("kCostS").textContent = today ? `${kwh(today.import_kwh)} in · ${kwh(today.export_kwh)} uit` : "–";
-
     let pvToday = null, impToday = null, expToday = null;
     if (flows && flows.rows) {
-      pvToday = flows.rows.reduce((s, r) => s + (r.pv_kwh || 0), 0);
-      impToday = flows.rows.reduce((s, r) => s + (r.import_kwh || 0), 0);
-      expToday = flows.rows.reduce((s, r) => s + (r.export_kwh || 0), 0);
+      pvToday = flows.rows.reduce((a, r) => a + (r.pv_kwh || 0), 0);
+      impToday = flows.rows.reduce((a, r) => a + (r.import_kwh || 0), 0);
+      expToday = flows.rows.reduce((a, r) => a + (r.export_kwh || 0), 0);
     }
     $("kPvS").textContent = pvToday == null ? "–" : "vandaag " + kwh(pvToday);
 
-    // --- schema: zon / net / huis ---
-    const pv = k.pv_w || 0;
-    $("tSun").textContent = W(k.pv_w);
-    $("nSun").classList.toggle("sunon", pv > 20);
-    $("sunDisc").setAttribute("opacity", pv > 20 ? "1" : ".35");
-    setFlow("fSun", pv > 20, { speed: speed(pv) });
+    let hpMode = null;
+    if (S.replayIdx == null) hpMode = drawSchema(st, currentTotals());
+    hpMode = hpMode || (st.dhw ? "laadt warm water" : st.heat ? "verwarmt" : "stand-by");
+    $("kHpS").textContent = hpMode + (hp && hp.today && hp.today.cop ? ` · COP vandaag ${hp.today.cop.toFixed(1)}` : "");
 
-    $("tGrid").textContent = W(g == null ? null : Math.abs(g));
-    $("tGridDir").textContent = g == null ? "Elektriciteitsnet" : (g > 0 ? "Net → huis" : "Huis → net");
-    $("tGridPrice").textContent = k.import_price_eur_per_kwh == null ? "" : "€ " + k.import_price_eur_per_kwh.toFixed(3) + "/kWh";
-    setFlow("fGrid", g != null && Math.abs(g) > 20, { rev: g < 0, color: g < 0 ? "#3ddc97" : "#4aa3ff", speed: speed(g) });
-
-    $("tHouse").textContent = W(k.house_w);
-
-    // --- apparaten ---
-    const app = [["tQuo", "fQuo", k.quooker_w], ["tDish", "fDish", k.afwasmachine_w], ["tRest", "fRest", k.overig_w]];
-    app.forEach(([t, f, w]) => { $(t).textContent = W(w); setFlow(f, w != null && w > 15, { speed: speed(w) }); });
-
-    // --- warmtepomp ---
-    const hpW = k.heatpump_w != null ? k.heatpump_w : val("derived.heatpump_elec_w");
-    const dhwOn = st(DHW) === "on";
-    const heatOn = st(HEAT) === "on";
-    const running = (hpW != null && hpW > 150) || dhwOn || heatOn;
-    $("tHp").textContent = W(hpW);
-    const mode = dhwOn ? "laadt warm water" : heatOn ? "verwarmt" : running ? "draait" : "stand-by";
-    $("tHpMode").textContent = mode;
-    $("kHpS").textContent = mode + (hp && hp.today && hp.today.cop ? ` · COP vandaag ${hp.today.cop.toFixed(1)}` : "");
-    $("nHp").classList.toggle("spin", running);
-    setFlow("fHp", hpW != null && hpW > 15, { speed: speed(hpW) });
-    setFlow("fDhw", dhwOn);
-    setFlow("fHeat", heatOn);
-    $("floorPipe").setAttribute("stroke", heatOn ? "#ffb347" : "#3a3328");
-    $("tHeat").textContent = heatOn ? "Vloerverwarming — aan" : "Vloerverwarming";
-
-    // --- boiler ---
-    const tank = val(TANK);
-    $("tTank").textContent = tank == null ? "–" : tank.toFixed(1) + " °C";
-    $("tTankMode").textContent = dhwOn ? "wordt opgewarmd" : "rust";
-    const frac = tank == null ? 0 : Math.max(0, Math.min(1, (tank - 30) / 30)); // 30..60 °C
-    const h = Math.round(118 * frac);
-    $("tankLevel").setAttribute("y", String(490 - h));
-    $("tankLevel").setAttribute("height", String(h));
-    $("tTankHint").textContent = tank == null ? "" : tank < 40 ? "laag — kans op lauw douchen" : tank < 45 ? "voldoende" : "ruim";
-
-    // --- tegels ---
+    // tegels
     $("sNow").textContent = "huis nu " + W(k.house_w);
     if (flows) $("sFlows").textContent = `vandaag: ${kwh(impToday)} in · ${kwh(expToday)} uit`;
     if (costs) $("sCosts").textContent = "vandaag " + eur(costs.total_net_eur) + (today && today.contract ? " · " + today.contract : "");
-    $("sHpSchema").textContent = "nu: " + mode;
+    $("sHpSchema").textContent = "nu: " + hpMode;
     if (hp && hp.today && hp.today.cop) $("sHp").textContent = `COP vandaag ${hp.today.cop.toFixed(1)}`;
-    $("sHpStatus").textContent = tank == null ? "boiler –" : `boiler ${tank.toFixed(0)} °C · ${dhwOn ? "laadt" : "rust"}`;
+    $("sHpStatus").textContent = st.tank == null ? "boiler –" : `boiler ${st.tank.toFixed(0)} °C · ${st.dhw ? "laadt" : "rust"}`;
     if (pvToday != null) $("sSolar").textContent = "vandaag " + kwh(pvToday);
     if (grid && grid.imbalance_pct != null) $("sGrid").textContent = "onbalans nu " + grid.imbalance_pct.toFixed(0) + " %";
 
-    // --- advies ---
-    const adv = [];
+    // advies
+    const adv = [], pv = st.pv || 0, tank = st.tank;
     if (g != null && g < -300) adv.push(["ok", "Je levert nu " + W(-g) + " terug",
       "Goed moment voor de vaatwasser of wasmachine: eigen stroom gebruiken scheelt ~27 ct per kWh t.o.v. terugleveren."]);
-    if (g != null && g > 3000) adv.push(["warn", "Hoog verbruik van het net: " + W(g),
-      "Check of meerdere grote verbruikers tegelijk draaien."]);
-    if (tank != null && tank < 40) adv.push(["warn", "Boiler is " + tank.toFixed(0) + " °C",
-      "Kans op lauw douchen. Overweeg Comfort op 57 °C als dit vaker gebeurt."]);
-    if (dhwOn && pv < 500) adv.push(["info", "Warm water wordt nu opgewarmd met netstroom",
-      "Idealiter laadt de boiler rond het middaguur op zonnestroom."]);
-    if (dhwOn && pv >= 500) adv.push(["ok", "Warm water laadt op zonnestroom", "Precies zoals bedoeld."]);
+    if (g != null && g < -1500 && tank != null && tank < 50) adv.push(["info", "Veel zonne-overschot en boiler " + tank.toFixed(0) + " °C",
+      "Met 'Warm water nu laden' hieronder zet je dat overschot om in warm water."]);
+    if (g != null && g > 3000) adv.push(["warn", "Hoog verbruik van het net: " + W(g), "Check of meerdere grote verbruikers tegelijk draaien."]);
+    if (tank != null && tank < 40) adv.push(["warn", "Boiler is " + tank.toFixed(0) + " °C", "Kans op lauw douchen. Overweeg Comfort op 57 °C als dit vaker gebeurt."]);
+    if (st.dhw && pv < 500) adv.push(["info", "Warm water wordt nu opgewarmd met netstroom", "Idealiter laadt de boiler rond het middaguur op zonnestroom."]);
+    if (st.dhw && pv >= 500) adv.push(["ok", "Warm water laadt op zonnestroom", "Precies zoals bedoeld."]);
     if (hp && hp.cycling && hp.cycling["3h"] && hp.cycling["3h"].starts_per_h > 2) adv.push(["warn", "Warmtepomp pendelt",
       `${hp.cycling["3h"].starts_per_h.toFixed(1)} starts per uur in de laatste 3 uur.`]);
     if (!adv.length) adv.push(["ok", "Alles rustig", "Geen bijzonderheden op dit moment."]);
     $("advice").innerHTML = adv.map(([c, t, s]) => `<li class="${c}"><b>${t}</b>${s}</li>`).join("");
 
-    // --- status ---
     const ts = k.last_updated ? new Date(k.last_updated) : null;
     const ageMin = ts ? (Date.now() - ts.getTime()) / 60000 : null;
     $("txtUpdated").textContent = ts ? "data " + ts.toLocaleTimeString("nl-NL", { hour: "2-digit", minute: "2-digit" }) : "—";
@@ -367,23 +503,211 @@
     $("txtState").textContent = ageMin != null && ageMin < 10 ? "live" : "data verouderd";
   }
 
-  async function load() {
+  async function loadLive() {
     const res = await Promise.allSettled([
-      getJSON("/api/overview"),
-      getJSON("/api/heatpump/schema/live"),
-      getJSON("/api/costs?range=today"),
-      getJSON("/api/flows?range=today"),
-      getJSON("/api/grid/live"),
+      getJSON("/api/overview"), getJSON("/api/heatpump/schema/live"),
+      getJSON("/api/costs?range=today"), getJSON("/api/flows?range=today"), getJSON("/api/grid/live"),
     ]);
     const [ov, hp, costs, flows, grid] = res.map((r) => r.status === "fulfilled" ? r.value : null);
     const failed = res.filter((r) => r.status === "rejected").length;
-    const b = $("banner");
-    b.style.display = failed ? "block" : "none";
-    b.textContent = failed ? `${failed} van de 5 gegevensbronnen gaven geen antwoord; de rest is wel bijgewerkt.` : "";
-    try { render(ov, hp, costs, flows, grid); } catch (e) { console.error(e); }
+    $("banner").style.display = failed ? "block" : "none";
+    $("banner").textContent = failed ? `${failed} van de 5 gegevensbronnen gaven geen antwoord; de rest is wel bijgewerkt.` : "";
+    try { renderLive(ov, hp, costs, flows, grid); } catch (e) { console.error(e); }
   }
-  load();
-  setInterval(load, 30000);
+  async function loadLiveDay() {
+    try { S.liveDay = await getJSON("/api/house/day"); } catch (e) { S.liveDay = null; }
+    if (S.replayIdx == null && S.live) drawSchema(S.live.st, currentTotals());
+    modeNote();
+  }
+
+  // ------------------------------------------------------------------ modus
+  $("modeSeg").addEventListener("click", (ev) => {
+    const b = ev.target.closest("button"); if (!b) return;
+    S.mode = b.dataset.mode;
+    [...$("modeSeg").children].forEach((x) => x.classList.toggle("on", x === b));
+    redraw(); modeNote();
+  });
+  function redraw() {
+    if (S.replayIdx != null && S.day) showBucket(S.replayIdx);
+    else if (S.live) drawSchema(S.live.st, currentTotals());
+  }
+
+  // ------------------------------------------------------------------ terugspoelen
+  function isoDate(d) { return d.toLocaleDateString("sv-SE", { timeZone: "Europe/Amsterdam" }); }
+  function setLiveButtons(which) {
+    ["btnLive", "btnToday", "btnYesterday"].forEach((id) => $(id).classList.toggle("on", id === which));
+  }
+  async function openDay(dateStr, btn) {
+    stopPlay();
+    $("replayLabel").textContent = "laden…";
+    try { S.day = await getJSON("/api/house/day?date=" + dateStr); }
+    catch (e) { $("replayLabel").textContent = "geen data"; S.day = null; return; }
+    const n = S.day.t.length;
+    $("replaySlider").max = String(n - 1);
+    $("replaySlider").disabled = false; $("btnPlay").disabled = false;
+    $("replayDate").value = dateStr;
+    setLiveButtons(btn);
+    const isToday = dateStr === isoDate(new Date());
+    showBucket(isToday ? n - 1 : Math.min(n - 1, Math.round(n / 2)));
+    modeNote();
+  }
+  function showBucket(i) {
+    const d = S.day; if (!d) return;
+    S.replayIdx = i;
+    $("replaySlider").value = String(i);
+    const s = d.series;
+    const st = { pv: s.pv_w[i], grid: s.grid_w[i], house: s.house_w[i], hp: s.hp_w[i], quo: s.quooker_w[i],
+      dish: s.dish_w[i], rest: s.other_w[i], dhw: !!s.dhw[i], heat: !!s.heat[i], tank: s.tank_c[i], price: null };
+    drawSchema(st, d.totals);
+    $("replayLabel").textContent = `${d.date.slice(8, 10)}-${d.date.slice(5, 7)} ${d.t[i]}`;
+  }
+  function goLive() {
+    stopPlay(); S.replayIdx = null; S.day = null;
+    $("replaySlider").disabled = true; $("btnPlay").disabled = true;
+    $("replayLabel").textContent = "live"; setLiveButtons("btnLive");
+    redraw(); modeNote();
+  }
+  function stopPlay() { if (S.playing) { clearInterval(S.playing); S.playing = null; } $("btnPlay").textContent = "▶"; }
+  $("btnLive").onclick = goLive;
+  $("btnToday").onclick = () => openDay(isoDate(new Date()), "btnToday");
+  $("btnYesterday").onclick = () => openDay(isoDate(new Date(Date.now() - 86400000)), "btnYesterday");
+  $("replayDate").onchange = (e) => e.target.value && openDay(e.target.value, null);
+  $("replaySlider").oninput = (e) => { stopPlay(); showBucket(+e.target.value); };
+  $("btnPlay").onclick = () => {
+    if (S.playing) return stopPlay();
+    if (!S.day) return;
+    let i = S.replayIdx != null && S.replayIdx < S.day.t.length - 1 ? S.replayIdx : 0;
+    $("btnPlay").textContent = "⏸";
+    S.playing = setInterval(() => {
+      if (i >= S.day.t.length - 1) return stopPlay();
+      showBucket(++i);
+    }, 120);
+  };
+  $("replayDate").max = isoDate(new Date());
+
+  // ------------------------------------------------------------------ warm water nu laden
+  let boost = null, boostPoll = null;
+  function boostUI() {
+    const b = boost; if (!b) return;
+    if (!b.enabled) {
+      $("boostOn").style.display = "none"; $("boostOff").style.display = "block";
+      $("boostOff").innerHTML = "Staat uit. Zet in Home Assistant bij de add-on <b>HA Energy Dashboard → Configuratie</b> de optie <b>dhw_boost_enabled</b> aan.";
+      return;
+    }
+    $("boostOn").style.display = "block"; $("boostOff").style.display = "none";
+    const sl = $("bTarget");
+    sl.min = b.min_c; sl.max = b.max_c;
+    if (!sl.dataset.touched) sl.value = b.default_c;
+    $("bMinLbl").textContent = b.min_c + " °C"; $("bMaxLbl").textContent = "max " + b.max_c + " °C";
+    $("bTank").textContent = b.tank_c == null ? "–" : b.tank_c.toFixed(1) + " °C";
+    targetChanged();
+    const active = b.boost_on || b.charging;
+    $("bStop").style.display = b.boost_on ? "inline-block" : "none";
+    let status = b.error ? "⚠ " + b.error : "";
+    if (!b.error) {
+      if (b.boost_on) status = `Eenmalige lading loopt${b.charging ? " — boiler wordt opgewarmd" : " — wacht tot de warmtepomp start"} (doel ${b.target_c != null ? b.target_c.toFixed(0) : "?"} °C).`;
+      else if (b.charging) status = "De boiler wordt nu al opgewarmd volgens het schema.";
+      else status = "Geen lading actief.";
+      if (b.last_action && b.last_action.note) status += " " + b.last_action.note;
+    }
+    $("bStatus").textContent = status;
+    if (active && !boostPoll) boostPoll = setInterval(loadBoost, 15000);
+    if (!active && boostPoll) { clearInterval(boostPoll); boostPoll = null; }
+  }
+  function targetChanged() {
+    const t = +$("bTarget").value;
+    $("bTargetLbl").textContent = t + " °C";
+    $("bStart").textContent = `Laad tot ${t} °C`;
+    const tank = boost && boost.tank_c;
+    $("bStart").disabled = tank != null && tank >= t - 1;
+    let w = "";
+    if (tank != null && tank >= t - 1) w = `De boiler is al ${tank.toFixed(0)} °C.`;
+    else if (t > 55) w = "Boven ~55 °C springt waarschijnlijk het elektrische element bij (≈3× duurder dan de warmtepomp).";
+    $("bWarn").textContent = w;
+  }
+  $("bTarget").oninput = () => { $("bTarget").dataset.touched = "1"; targetChanged(); };
+  $("bStart").onclick = () => {
+    const t = +$("bTarget").value, pv = S.live && S.live.st.pv || 0;
+    $("bConfirmTxt").textContent = `Nu een eenmalige warmwaterlading starten tot ${t} °C?` +
+      (pv < 500 ? " Er is nu weinig zon, dus dit gaat grotendeels op netstroom." : " Er is nu zonnestroom beschikbaar.");
+    $("bConfirm").style.display = "block";
+  };
+  $("bNo").onclick = () => { $("bConfirm").style.display = "none"; };
+  $("bYes").onclick = async () => {
+    $("bConfirm").style.display = "none";
+    $("bStatus").textContent = "Starten…";
+    try {
+      boost = await getJSON("/api/dhw/boost", { method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ target_c: +$("bTarget").value }) });
+      boostUI();
+    } catch (e) { $("bStatus").textContent = "⚠ " + e.message; }
+  };
+  $("bStop").onclick = async () => {
+    try { boost = await getJSON("/api/dhw/boost/stop", { method: "POST" }); boostUI(); }
+    catch (e) { $("bStatus").textContent = "⚠ " + e.message; }
+  };
+  async function loadBoost() {
+    try { boost = await getJSON("/api/dhw/boost"); boostUI(); }
+    catch (e) { $("boostOn").style.display = "none"; $("boostOff").style.display = "block"; $("boostOff").textContent = "Niet beschikbaar: " + e.message; }
+  }
+
+  // ------------------------------------------------------------------ planner
+  const APPL = { wash: { h: 2, kwh: 1.0, name: "wasmachine" }, dish: { h: 3, kwh: 1.2, name: "vaatwasser" },
+                 wash40: { h: 1, kwh: 0.6, name: "korte was" } };
+  let plan = null;
+  function planBest() {
+    if (!plan || !plan.hours) return;
+    const a = APPL[$("pAppl").value], H = plan.hours;
+    const perH = a.kwh / a.h * 1000;  // W gemiddeld
+    let best = null;
+    for (let i = 0; i + a.h <= H.length; i++) {
+      // niet laten doorlopen tot na middernacht van morgen; alleen tussen 06:00 en 22:00 starten
+      const hr = +H[i].label.slice(0, 2);
+      if (hr < 6 || hr + a.h > 23) continue;
+      let cover = 0;
+      for (let j = 0; j < a.h; j++) cover += Math.min(H[i + j].surplus_w, perH) / 1000;
+      if (!best || cover > best.cover + 1e-6) best = { i, cover };
+    }
+    const bars = $("pBars"), n = H.length, bw = 360 / n, max = Math.max(500, ...H.map((h) => Math.max(h.pv_w, h.base_w)));
+    let svg = "";
+    H.forEach((h, i) => {
+      const x = i * bw, hp = 90 * h.pv_w / max, hb = 90 * h.base_w / max;
+      svg += `<rect class="base" x="${x + bw * 0.15}" y="${100 - hb}" width="${bw * 0.7}" height="${hb}"/>`;
+      svg += `<rect class="pv" x="${x + bw * 0.3}" y="${100 - hp}" width="${bw * 0.4}" height="${hp}"/>`;
+      if (h.label === "00:00" || i === 0) svg += `<text x="${x + 1}" y="117" fill="#8a97b3" font-size="9">${h.day}</text>`;
+      else if (h.label.endsWith("00") && +h.label.slice(0, 2) % 6 === 0) svg += `<text x="${x}" y="117" fill="#5d6b8a" font-size="8">${h.label.slice(0, 2)}</text>`;
+    });
+    if (best && best.cover > 0.05) svg += `<rect class="best" x="${best.i * bw}" y="4" width="${a.h * bw}" height="98" rx="3"/>`;
+    bars.innerHTML = svg;
+    if (!best || best.cover < 0.05) {
+      $("pResult").innerHTML = `<b>Geen zonne-overschot verwacht</b> vandaag of morgen voor de ${a.name}. Elk moment kost dan ongeveer hetzelfde.`;
+    } else {
+      const s = H[best.i], pct = Math.min(100, Math.round(100 * best.cover / a.kwh));
+      const save = best.cover * (plan.value_per_kwh_eur || 0.27);
+      $("pResult").innerHTML = `<span class="big" style="color:var(--ok)">${s.day} ${s.label}</span>` +
+        `<div>start de ${a.name} dan: ~${pct}% op eigen zonnestroom, scheelt ~${eur(save)} t.o.v. op netstroom.</div>`;
+    }
+    $("pNote").textContent = "Geel = verwachte zonnestroom, blauw = normaal verbruik op dat uur, groen kader = beste moment. Bron: " +
+      (plan.forecast_source || "") + (plan.error ? " · " + plan.error : "");
+  }
+  async function loadPlanner() {
+    try {
+      plan = await getJSON("/api/planner");
+      if (!plan.configured) {
+        $("pResult").innerHTML = "Nog niet ingesteld. Vul in de add-on configuratie <b>pv_kwp</b> (vermogen panelen), <b>pv_declination</b> (dakhelling) en <b>pv_azimuth</b> (0 = zuid, −90 = oost, 90 = west) in.";
+        $("pBars").innerHTML = ""; return;
+      }
+      planBest();
+    } catch (e) { $("pResult").textContent = "Planner niet beschikbaar: " + e.message; }
+  }
+  $("pAppl").onchange = planBest;
+
+  // ------------------------------------------------------------------ start
+  loadLive(); loadLiveDay(); loadBoost(); loadPlanner();
+  setInterval(loadLive, 30000);
+  setInterval(loadLiveDay, 120000);
+  setInterval(loadPlanner, 1800000);
+  setInterval(() => { if (!boostPoll) loadBoost(); }, 60000);
 })();
 </script>
 </body>
