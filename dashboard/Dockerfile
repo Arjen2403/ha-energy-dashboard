@@ -35,4 +35,4 @@ ENV HA_DB_PATH=/config/home-assistant_v2.db
 COPY run.sh /
 RUN chmod +x /run.sh
 
-CMD ["/run.sh"]
+CMD ["/run.sh"]

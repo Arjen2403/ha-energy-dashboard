@@ -1,0 +1,6 @@
+# Bestanden die in de Linux-container van de add-on draaien moeten LF houden,
+# ook als ze op Windows worden bewerkt.
+dashboard/* text eol=lf
+*.sh        text eol=lf
+*.py        text eol=lf
+*.yaml      text eol=lf

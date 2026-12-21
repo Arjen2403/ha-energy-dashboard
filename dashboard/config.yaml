@@ -21,4 +21,4 @@ schema:
   drive_export_enabled: bool
   rclone_token: password
   drive_folder: str
-  export_interval_hours: int(1,24)
+  export_interval_hours: int(1,24)
