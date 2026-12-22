@@ -57,3 +57,22 @@ def test_write_rclone_conf(tmp_path, monkeypatch):
     (tmp_path / "rclone.conf").write_text(txt + "# refreshed\n")
     write_rclone_conf(tok)
     assert "# refreshed" in (tmp_path / "rclone.conf").read_text()
+
+
+def test_normalize_token_tolerates_wrapping_and_markers():
+    from backend.export_daily import normalize_token
+    import json
+    raw = ('Paste the following into your remote machine --->\r\n'
+           '{"access_token":"ya29.ab\r\ncd","token_type":"Bearer","refresh_token":"1//x\n y",'
+           '"expiry":"2026-12-22T15:01:23.1+01:00"}\r\n<---End paste')
+    d = json.loads(normalize_token(raw))
+    assert d["access_token"] == "ya29.abcd" and d["refresh_token"] == "1//xy"
+
+
+def test_normalize_token_rejects_garbage():
+    import pytest
+    from backend.export_daily import normalize_token, token_hint
+    for bad in ["", "abc", '{"access_token":"x"}', '{"access_token":"x",']:
+        with pytest.raises(ValueError):
+            normalize_token(bad)
+    assert "ya29" not in token_hint('{"access_token":"ya29secret"')

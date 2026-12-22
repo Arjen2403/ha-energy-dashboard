@@ -280,17 +280,43 @@ def _prune_local(today_nl: date) -> None:
             f.unlink(missing_ok=True)
 
 
+def normalize_token(raw: str) -> str:
+    """Maak een geplakte rclone-token robuust.
+
+    Bij kopiëren uit PowerShell komen er vaak regelovergangen in (lange regel
+    loopt over meerdere schermregels) of de regels '--->' / '<---End paste'
+    mee. Pak alles van de eerste '{' tot de laatste '}' en haal alle witruimte
+    weg; in een OAuth-token zit geen betekenisvolle spatie.
+    """
+    raw = raw or ""
+    a, b = raw.find("{"), raw.rfind("}")
+    if a == -1 or b <= a:
+        raise ValueError("geen {...} gevonden")
+    tok = "".join(raw[a:b + 1].split())
+    data = json.loads(tok)
+    if not isinstance(data, dict) or "refresh_token" not in data:
+        raise ValueError("refresh_token ontbreekt")
+    return json.dumps(data, separators=(",", ":"))
+
+
+def token_hint(raw: str) -> str:
+    """Beschrijf zonder geheime inhoud wat er mis is met de token."""
+    raw = raw or ""
+    return (f"lengte {len(raw)} tekens, begint met '{{': {'{' in raw[:5]}, "
+            f"eindigt met '}}': {raw.rstrip().endswith('}')}, "
+            f"bevat 'refresh_token': {'refresh_token' in raw}")
+
+
 def write_rclone_conf(token: str) -> None:
     """Schrijf /data/rclone.conf vanuit het token in de add-on opties.
 
     Alleen herschrijven als het token in de opties veranderd is, zodat de door
     rclone ververste access-token in het bestand bewaard blijft.
     """
-    token = token.strip()
+    token = normalize_token(token)
     marker = RCLONE_CONF.with_suffix(".src")
     if RCLONE_CONF.exists() and marker.exists() and marker.read_text() == token:
         return
-    json.loads(token)  # valideer: moet geldige JSON zijn
     RCLONE_CONF.write_text(
         "[gdrive]\ntype = drive\nscope = drive.file\n" f"token = {token}\n"
     )
@@ -307,7 +333,8 @@ def upload(opts: dict, only_status: bool = False) -> str:
     try:
         write_rclone_conf(token)
     except ValueError:
-        log("rclone_token is geen geldige JSON; upload overgeslagen.")
+        log("rclone_token is geen geldige token (" + token_hint(token) + "); upload overgeslagen. "
+            "Plak alleen de regel {\"access_token\":...} uit rclone authorize.")
         return "bad_token"
     folder = (opts.get("drive_folder") or "HA-Energy-Export").strip().strip("/")
     cmd = ["rclone", "--config", str(RCLONE_CONF), "copy", str(EXPORT_DIR),
