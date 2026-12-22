@@ -96,3 +96,16 @@ def test_export_status_endpoint(tmp_path, monkeypatch):
     (tmp_path / "status.json").write_text(json.dumps({"upload": "bad_token", "detail": "x"}))
     r = c.get("/api/export/status").json()
     assert r["last_run"]["upload"] == "bad_token" and r["last_run"]["hint"]
+
+
+def test_normalize_token_accepts_new_rclone_base64_blob():
+    import base64, json
+    from backend.export_daily import normalize_token
+    inner = json.dumps({"access_token": "ya29.x", "token_type": "Bearer",
+                        "refresh_token": "1//r", "expiry": "2026-12-22T15:30:51+01:00", "expires_in": 3599})
+    blob = base64.urlsafe_b64encode(json.dumps({"client_id": "", "client_secret": "", "token": inner}).encode()).decode()
+    for b in (blob, blob.rstrip("="), base64.b64encode(json.dumps({"client_id": "", "client_secret": "", "token": inner}).encode()).decode()):
+        raw = ("2026/12/22 14:30:51 NOTICE: Got code\r\nPaste the following into your remote machine --->\r\n"
+               + b[:50] + "\r\n" + b[50:] + "\r\n<---End paste\r\n")
+        d = json.loads(normalize_token(raw))
+        assert d["refresh_token"] == "1//r" and d["access_token"] == "ya29.x"

@@ -284,21 +284,55 @@ def _prune_local(today_nl: date) -> None:
             f.unlink(missing_ok=True)
 
 
+def _decode_rclone_blob(raw: str):
+    """Nieuwere rclone-versies geven bij 'authorize' een base64-blob terug:
+    {"client_id":"","client_secret":"","token":"{\"access_token\":...}"}.
+    Zoek het langste base64-stuk, decodeer het en geef de token-dict terug."""
+    import base64
+    import re
+    runs = sorted(re.findall(r"[A-Za-z0-9+/_=-]{40,}", "".join(raw.split())), key=len, reverse=True)
+    for run in runs[:3]:
+        txt = run.rstrip("=")
+        txt += "=" * (-len(txt) % 4)
+        for dec in (base64.urlsafe_b64decode, base64.b64decode):
+            try:
+                data = json.loads(dec(txt.replace("+", "-").replace("/", "_")
+                                      if dec is base64.urlsafe_b64decode else txt))
+            except Exception:  # noqa: BLE001
+                continue
+            if isinstance(data, dict):
+                tok = data.get("token", data)
+                if isinstance(tok, str):
+                    tok = json.loads(tok)
+                if isinstance(tok, dict):
+                    return tok
+    return None
+
+
 def normalize_token(raw: str) -> str:
     """Maak een geplakte rclone-token robuust.
 
-    Bij kopiëren uit PowerShell komen er vaak regelovergangen in (lange regel
-    loopt over meerdere schermregels) of de regels '--->' / '<---End paste'
-    mee. Pak alles van de eerste '{' tot de laatste '}' en haal alle witruimte
-    weg; in een OAuth-token zit geen betekenisvolle spatie.
+    Accepteert:
+    - de klassieke regel {"access_token":...}, ook met regelovergangen of met
+      de regels '--->' / '<---End paste' eromheen;
+    - de base64-regel die nieuwere rclone-versies tonen (ook als de hele
+      uitvoer van 'rclone authorize' geplakt is).
     """
     raw = raw or ""
+    data = None
     a, b = raw.find("{"), raw.rfind("}")
-    if a == -1 or b <= a:
-        raise ValueError("geen {...} gevonden")
-    tok = "".join(raw[a:b + 1].split())
-    data = json.loads(tok)
-    if not isinstance(data, dict) or "refresh_token" not in data:
+    if a != -1 and b > a:
+        try:
+            data = json.loads("".join(raw[a:b + 1].split()))
+        except ValueError:
+            data = None
+    if data is None:
+        data = _decode_rclone_blob(raw)
+    if not isinstance(data, dict):
+        raise ValueError("geen token gevonden")
+    if isinstance(data.get("token"), str):
+        data = json.loads(data["token"])
+    if "refresh_token" not in data:
         raise ValueError("refresh_token ontbreekt")
     return json.dumps(data, separators=(",", ":"))
 

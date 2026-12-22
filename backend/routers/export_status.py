@@ -21,6 +21,15 @@ HINTS = {
 }
 
 
+def _token_ok(tok: str) -> bool:
+    from ..export_daily import normalize_token
+    try:
+        normalize_token(tok)
+        return True
+    except Exception:  # noqa: BLE001
+        return False
+
+
 @router.get("/export/status")
 def export_status():
     opts = addon_options.load()
@@ -30,7 +39,7 @@ def export_status():
         "drive_folder": opts.get("drive_folder") or "HA-Energy-Export",
         "token_present": bool(tok),
         "token_length": len(tok),
-        "token_looks_complete": tok.startswith("{") and tok.endswith("}") and "refresh_token" in tok,
+        "token_looks_complete": _token_ok(tok),
         "last_run": None,
     }
     f = EXPORT_DIR / "status.json"
