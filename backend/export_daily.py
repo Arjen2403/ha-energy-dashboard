@@ -258,9 +258,13 @@ def export_once(opts: dict) -> dict:
     (EXPORT_DIR / "README.md").write_text(README.format(days=DAYS_BACK))
     _prune_local(today_nl)
 
-    result = {"generated_at": generated, "days": len(records), "upload": "skipped"}
+    result = {"generated_at": generated, "days": len(records), "upload": "skipped", "detail": ""}
     if opts.get("drive_export_enabled"):
+        LAST_DETAIL["msg"] = ""
         result["upload"] = upload(opts)
+        result["detail"] = LAST_DETAIL["msg"]
+    else:
+        result["detail"] = "drive_export_enabled staat uit"
     _write_json(EXPORT_DIR / "status.json", result)
     if opts.get("drive_export_enabled") and result["upload"] == "ok":
         upload(opts, only_status=True)
@@ -325,15 +329,20 @@ def write_rclone_conf(token: str) -> None:
     os.chmod(marker, 0o600)
 
 
+LAST_DETAIL = {"msg": ""}
+
+
 def upload(opts: dict, only_status: bool = False) -> str:
     token = opts.get("rclone_token") or ""
     if not token.strip():
+        LAST_DETAIL["msg"] = "Geen rclone_token ingesteld"
         log("Geen rclone_token ingesteld; upload overgeslagen.")
         return "no_token"
     try:
         write_rclone_conf(token)
     except ValueError:
-        log("rclone_token is geen geldige token (" + token_hint(token) + "); upload overgeslagen. "
+        LAST_DETAIL["msg"] = "rclone_token is geen geldige token (" + token_hint(token) + ")"
+        log(LAST_DETAIL["msg"] + "; upload overgeslagen. "
             "Plak alleen de regel {\"access_token\":...} uit rclone authorize.")
         return "bad_token"
     folder = (opts.get("drive_folder") or "HA-Energy-Export").strip().strip("/")
@@ -342,7 +351,8 @@ def upload(opts: dict, only_status: bool = False) -> str:
     cmd += ["--include", "status.json"] if only_status else ["--exclude", "*.tmp"]
     proc = subprocess.run(cmd, capture_output=True, text=True, timeout=600)
     if proc.returncode != 0:
-        log(f"rclone fout ({proc.returncode}): {proc.stderr.strip()[-500:]}")
+        LAST_DETAIL["msg"] = f"rclone fout ({proc.returncode}): {proc.stderr.strip()[-500:]}"
+        log(LAST_DETAIL["msg"])
         return "error"
     return "ok"
 

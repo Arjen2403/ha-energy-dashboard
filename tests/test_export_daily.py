@@ -76,3 +76,23 @@ def test_normalize_token_rejects_garbage():
         with pytest.raises(ValueError):
             normalize_token(bad)
     assert "ya29" not in token_hint('{"access_token":"ya29secret"')
+
+
+def test_export_status_endpoint(tmp_path, monkeypatch):
+    import json
+    from fastapi.testclient import TestClient
+    monkeypatch.setenv("EXPORT_DIR", str(tmp_path))
+    opts = tmp_path / "options.json"
+    opts.write_text(json.dumps({"drive_export_enabled": True, "rclone_token": "ya29-secret-no-braces"}))
+    monkeypatch.setenv("ADDON_OPTIONS", str(opts))
+    import importlib, backend.routers.export_status as es
+    importlib.reload(es)
+    from fastapi import FastAPI
+    app = FastAPI(); app.include_router(es.router, prefix="/api")
+    c = TestClient(app)
+    r = c.get("/api/export/status").json()
+    assert r["token_present"] and not r["token_looks_complete"] and r["last_run"] is None
+    assert "secret" not in json.dumps(r)
+    (tmp_path / "status.json").write_text(json.dumps({"upload": "bad_token", "detail": "x"}))
+    r = c.get("/api/export/status").json()
+    assert r["last_run"]["upload"] == "bad_token" and r["last_run"]["hint"]
