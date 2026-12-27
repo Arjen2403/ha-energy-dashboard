@@ -4,8 +4,8 @@ GET /api/heatpump/schema/live
 
 Geeft de laatste state van alle sensor.boiler_* / binary_sensor.boiler_* /
 sensor.thermostat_* entiteiten terug, plus:
-- derived.heatpump_elec_w : elektrisch vermogen afgeleid uit de kWh-teller
-  (zelfde functie als /api/overview gebruikt)
+- derived.heatpump_elec_w : elektrisch vermogen (Niko-meting of schatting,
+  zelfde functie als /api/overview gebruikt)
 - today: kWh verbruik / levering sinds lokale middernacht + COP vandaag
 
 De rol-mapping (welke entiteit = aanvoer, debiet, ...) zit in de frontend,
@@ -19,7 +19,7 @@ from cachetools import TTLCache
 from fastapi import APIRouter
 
 from ..db import ha_db
-from .overview import _query_heatpump_elec_w
+from .overview import live_heatpump_w
 
 try:
     from zoneinfo import ZoneInfo
@@ -187,7 +187,7 @@ def get_schema_live():
             mid = _midnight_ts()
             cons_mid = _first_value_since(conn, CONSUMED, mid)
             sup_mid = _first_value_since(conn, SUPPLIED, mid)
-            elec_w = _query_heatpump_elec_w(conn)
+            elec_w = live_heatpump_w(conn)
             since = time.time() - WINDOW_H * 3600
             win_elec, n_e = _counter_rate_w(conn, CONSUMED, since)
             win_th, n_t = _counter_rate_w(conn, SUPPLIED, since)

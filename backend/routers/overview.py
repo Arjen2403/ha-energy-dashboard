@@ -24,6 +24,31 @@ KPI_ENTITIES = [
     "sensor.socket_afwasmachine_power",       # W
 ]
 
+# Niko 550-00803 op de warmtepomp. Tot de klem van kanaal 3 om groep 11 (L3,
+# buitenunit) zit, meet die alleen het binnendeel: 9-288 W, nooit de compressor.
+HP_NIKO = "sensor.driefasige_elektriciteitsmeting_electrical_power"
+HP_SPEED = "sensor.boiler_compressor_speed"
+NIKO_MIN_W = 350     # hierboven ziet de Niko echt de compressor (of het element)
+KPI_ENTITIES += [HP_NIKO, HP_SPEED]
+
+
+def pick_heatpump_w(niko: Optional[float], speed: Optional[float], estimate: Optional[float],
+                    room: Optional[float]) -> Optional[float]:
+    """Beste waarde voor het elektrische warmtepompvermogen (W).
+
+    1. Niko meet genoeg vermogen -> echte meting.
+    2. Compressor staat stil -> alleen het stand-byverbruik (Niko), anders 0.
+    3. Compressor draait maar de Niko ziet hem niet -> schatting uit de kWh-teller,
+       begrensd op `room`: wat het huis nu gebruikt min de gemeten apparaten.
+    """
+    if niko is not None and niko >= NIKO_MIN_W:
+        return niko
+    if speed is not None and speed <= 0:
+        return max(0.0, niko) if niko is not None else 0.0
+    if estimate is None or room is None:
+        return estimate
+    return min(estimate, max(0.0, room))
+
 
 class Kpi(BaseModel):
     grid_w: Optional[float] = None
@@ -135,6 +160,19 @@ def _query_heatpump_elec_w(conn) -> Optional[float]:
     return dkwh / dt_h * 1000
 
 
+def live_heatpump_w(conn) -> Optional[float]:
+    """Zelfde waarde als op het overzicht, voor andere pagina's."""
+    latest = _query_latest_states(conn, KPI_ENTITIES)
+
+    def st(eid):
+        return _safe_float(latest.get(eid, {}).get("state"))
+
+    grid, pv = st("sensor.p1_meter_power"), st("sensor.trannergy_actual_power")
+    room = None if grid is None or pv is None else (
+        grid + pv - (st("sensor.socket_quooker_power") or 0) - (st("sensor.socket_afwasmachine_power") or 0))
+    return pick_heatpump_w(st(HP_NIKO), st(HP_SPEED), _query_heatpump_elec_w(conn), room)
+
+
 def _query_6h_trend(conn) -> list[TrendPoint]:
     now_ts = int(datetime.now(timezone.utc).timestamp())
     from_ts = now_ts - 6 * 3600
@@ -205,13 +243,13 @@ def get_overview():
         spot = state("sensor.nord_pool_nl_current_price")
         outside_c = state("sensor.boiler_outside_temperature")
 
-        # Appliance powers - heat pump: electrical W derived from cumulative kWh rate of change
-        # (boiler_compressor_power_output reports thermal output, not electrical consumption)
-        heatpump_w = heatpump_elec_w
+        # Warmtepomp: zie pick_heatpump_w (boiler_compressor_power_output is thermisch, niet elektrisch)
         quooker_w = state("sensor.socket_quooker_power")
         afwasmachine_w = state("sensor.socket_afwasmachine_power")
 
         house_w = (pv_w + grid_w) if pv_w is not None and grid_w is not None else None
+        room = None if house_w is None else house_w - (quooker_w or 0) - (afwasmachine_w or 0)
+        heatpump_w = pick_heatpump_w(state(HP_NIKO), state(HP_SPEED), heatpump_elec_w, room)
         import_price = import_price_at(datetime.now(timezone.utc).timestamp(), spot)
 
         # Overig = totaal huis - bekende appliances

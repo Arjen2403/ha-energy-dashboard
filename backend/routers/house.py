@@ -12,6 +12,7 @@ from fastapi import APIRouter, HTTPException, Query
 
 from ..db import ha_db
 from ..pricing import NL_TZ, contract_for, export_price_at, import_price_at
+from .overview import HP_NIKO, HP_SPEED, pick_heatpump_w
 from ..views import query_binary_state_history, query_hourly_flows
 
 router = APIRouter()
@@ -200,6 +201,15 @@ def get_house_day(date_str: Optional[str] = Query(None, alias="date")):
             if not steps or v != steps[-1][1]:
                 steps.append((r["ts"], v))
         series["hp_w"] = hp_power_series(steps, buckets)
+        niko = fill_forward(buckets, _bucketed_mean(conn, HP_NIKO, start, end),
+                            _last_before(conn, HP_NIKO, start), max_gap=6 * 3600)
+        speed = fill_forward(buckets, _bucketed_mean(conn, HP_SPEED, start, end),
+                             _last_before(conn, HP_SPEED, start), max_gap=24 * 3600)
+        for i in range(len(buckets)):
+            g, pv, q, d_w = (series[k][i] for k in ("grid_w", "pv_w", "quooker_w", "dish_w"))
+            room = None if g is None else g + (pv or 0.0) - (q or 0.0) - (d_w or 0.0)
+            w = pick_heatpump_w(niko[i], speed[i], series["hp_w"][i], room)
+            series["hp_w"][i] = None if w is None else round(w, 1)
         series["dhw"] = binary_series(query_binary_state_history(conn, DHW, start, end), buckets)
         series["heat"] = binary_series(query_binary_state_history(conn, HEAT, start, end), buckets)
         flow_rows = query_hourly_flows(conn, (start // 3600) * 3600, ((end - 1) // 3600) * 3600)
