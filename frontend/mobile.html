@@ -159,6 +159,37 @@
         </div>
     </section>
 
+    <!-- ============ NETWERK ============ -->
+    <section class="bg-white rounded-2xl shadow-sm p-5 mb-3">
+        <div class="flex items-baseline justify-between mb-2">
+            <h2 class="text-sm font-semibold text-gray-400 uppercase tracking-wide">Netwerk</h2>
+            <span class="text-xs" :class="netOnline === false ? 'text-red-600' : netOnline ? 'text-green-600' : 'text-gray-400'"
+                  x-text="netOnline === false ? 'internet verbroken' : netOnline ? 'internet verbonden' : 'geen gegevens'"></span>
+        </div>
+        <div class="grid grid-cols-3 gap-2 text-center">
+            <div class="rounded-xl bg-gray-50 py-2.5">
+                <div class="text-[11px] text-gray-400">Apparaten</div>
+                <div class="text-base font-semibold num" :class="netBad.length ? 'text-amber-600' : 'text-gray-700'"
+                     x-text="net ? (net.devices.length - netBad.length) + ' / ' + net.devices.length : '–'"></div>
+            </div>
+            <div class="rounded-xl bg-gray-50 py-2.5">
+                <div class="text-[11px] text-gray-400">Download</div>
+                <div class="text-base font-semibold num text-blue-600" x-text="fmtMbit(speed?.down)"></div>
+            </div>
+            <div class="rounded-xl bg-gray-50 py-2.5">
+                <div class="text-[11px] text-gray-400">Upload</div>
+                <div class="text-base font-semibold num text-gray-700" x-text="fmtMbit(speed?.up)"></div>
+            </div>
+        </div>
+        <div class="text-[11px] text-gray-400 text-center mt-1" x-show="speed"
+             x-text="speed ? 'Mbit/s · gemeten ' + new Date(speed.ts).toLocaleString('nl-NL', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : ''"></div>
+        <div class="text-xs text-amber-600 mt-2" x-show="netBad.length" x-text="'Geen data: ' + netBad.map(d => d.name).join(', ')"></div>
+        <div class="grid grid-cols-2 gap-2 mt-3">
+            <a href="/netmap.html" class="block text-center text-sm font-medium rounded-xl bg-blue-600 text-white py-3 active:opacity-60">Netwerkkaart &amp; meten</a>
+            <a href="/network.html" class="block text-center text-sm font-medium rounded-xl bg-gray-100 text-gray-700 py-3 active:opacity-60">Details</a>
+        </div>
+    </section>
+
     <!-- Link naar volledig dashboard -->
     <a href="/index.html"
        class="block text-center text-sm text-blue-600 font-medium py-3 active:opacity-60">
@@ -181,6 +212,8 @@ function mobileApp() {
         solarToday: null,
         avgCostDay: null,
         avgSolarDay: null,
+        net: null,
+        speed: null,
         loading: false,
         error: null,
         lastUpdate: '',
@@ -191,15 +224,26 @@ function mobileApp() {
         init() {
             this.loadLive();
             this.loadSlow();
+            this.loadNet();
             this.liveTimer = setInterval(() => this.loadLive(), 30000);
-            this.slowTimer = setInterval(() => this.loadSlow(), 300000);
+            this.slowTimer = setInterval(() => { this.loadSlow(); this.loadNet(); }, 300000);
             // Ververs bij terugkeer naar de app (iPhone home screen)
             document.addEventListener('visibilitychange', () => {
                 if (document.visibilityState === 'visible') this.refreshAll();
             });
         },
 
-        refreshAll() { this.loadLive(); this.loadSlow(); },
+        refreshAll() { this.loadLive(); this.loadSlow(); this.loadNet(); },
+
+        async loadNet() {
+            const get = (u) => fetch(u).then(r => r.ok ? r.json() : null).catch(() => null);
+            const [n, sp] = await Promise.all([get('/api/network?range=24h'), get('/api/network/speedtest')]);
+            if (n) this.net = n;
+            if (sp) this.speed = sp.last;
+        },
+        get netOnline() { return this.net ? this.net.connection.online : null; },
+        get netBad() { return this.net ? this.net.devices.filter(d => d.status !== 'ok') : []; },
+        fmtMbit(v) { return v == null ? '–' : String(Math.round(v)); },
 
         async loadLive() {
             this.loading = true;
