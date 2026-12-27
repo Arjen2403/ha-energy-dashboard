@@ -60,8 +60,6 @@ MESH = [
     {"name": "Powerline schuur", "cpu": "sensor.schuur_powerline_schuur_cpu_temperature",
      "uptime": "sensor.schuur_powerline_schuur_uptime",
      "update": "update.schuur_powerline_schuur_fritz_os", "tracker": None},
-    {"name": "Powerline woonkamer", "cpu": None, "uptime": None, "update": None,
-     "tracker": "device_tracker.powerlinewoonkamer"},
     {"name": "Repeater meterkast", "cpu": None, "uptime": None, "update": None,
      "tracker": "device_tracker.meterkastrepeater"},
 ]
