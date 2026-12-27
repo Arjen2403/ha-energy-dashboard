@@ -29,4 +29,6 @@ app.include_router(export_status.router, prefix="/api")
 app.include_router(network.router, prefix="/api")
 app.include_router(netmap.router, prefix="/api")
 
+netmap.start_schedule()
+
 app.mount("/", StaticFiles(directory="frontend", html=True), name="frontend")

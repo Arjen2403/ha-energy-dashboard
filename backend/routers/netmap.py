@@ -1,7 +1,7 @@
 """Netwerkkaart en snelheidsmetingen.
 
 GET  /api/network/map         live boom: welk apparaat hangt waaraan, en hoe
-GET  /api/network/speedtest   laatste internetmeting + historie (Speedtest.net-integratie in HA)
+GET  /api/network/speedtest   laatste internetmeting + historie (zie backend/speedtest.py)
 POST /api/network/speedtest   start een internetmeting
 GET  /api/network/blob        testdata voor de meting telefoon/laptop <-> huis (download)
 POST /api/network/blob        idem (upload; data wordt meteen weggegooid)
@@ -15,13 +15,16 @@ import os
 import re
 import threading
 import time
+from datetime import datetime
 from typing import Optional
 
 from cachetools import TTLCache
 from fastapi import APIRouter, HTTPException, Request, Response
 
+from .. import speedtest
 from ..db import ha_db
-from .dhw_boost import HAError, _ha
+from ..pricing import NL_TZ
+from .dhw_boost import HAError, _ha, _token
 from .network import DEVICES, MESH, NO_DATA, _iso, _latest, _num
 
 router = APIRouter()
@@ -145,9 +148,11 @@ def get_map():
 
 
 # ------------------------------------------------------------------ internetmeting
-SPEED = {"down": "sensor.speedtest_download", "up": "sensor.speedtest_upload", "ping": "sensor.speedtest_ping"}
+# Het dashboard meet zelf en zet de uitslag als sensor in HA, zodat de recorder hem bewaart.
+SPEED = {"down": "sensor.internet_download", "up": "sensor.internet_upload", "ping": "sensor.internet_ping"}
+SCHEDULE = ("06:10", "20:40")       # Nederlandse tijd
 MIN_INTERVAL_S = 300        # een meting gebruikt de hele lijn en honderden MB's
-_run = {"running": False, "started": 0.0, "error": None}
+_run = {"running": False, "started": 0.0, "error": None, "last": None}
 _run_lock = threading.Lock()
 
 
@@ -170,24 +175,63 @@ def speed_history(conn, now: float, days: int = 30) -> list[dict]:
     return [{k: v for k, v in r.items() if k != "_t"} for r in out if r["down"]]
 
 
-def live_result(st: dict[str, dict]) -> Optional[dict]:
-    """Laatste meting rechtstreeks uit HA, ook als de recorder hem (nog) niet opslaat."""
-    vals = {k: _num(x.get("state")) for k, x in st.items()}
-    if not vals.get("down"):
-        return None
-    attrs = st["down"].get("attributes") or {}
-    return {"ts": st["down"].get("last_updated") or "", **vals,
-            "server": attrs.get("server_name"), "country": attrs.get("server_country")}
+def _publish(res: dict, ts: float) -> None:
+    server = "Amsterdam" if res["colo"] == "AMS" else (res["colo"] or "onbekend")
+    names = {"down": ("Internet download", "Mbit/s", "data_rate"), "up": ("Internet upload", "Mbit/s", "data_rate"),
+             "ping": ("Internet reactietijd", "ms", "duration")}
+    _run["last"] = {"ts": _iso(ts), "down": res["down"], "up": res["up"], "ping": res["ping"], "server": server}
+    for key, eid in SPEED.items():
+        name, unit, cls = names[key]
+        _ha("POST", f"/states/{eid}", {"state": str(res[key]), "attributes": {
+            "friendly_name": name, "unit_of_measurement": unit, "device_class": cls,
+            "state_class": "measurement", "server_name": server}, "force_update": True})
 
 
 def _measure() -> None:
     try:
-        _ha("POST", "/services/homeassistant/update_entity", {"entity_id": SPEED["down"]}, timeout=180)
+        res = speedtest.measure()
         _run["error"] = None
+        _publish(res, time.time())
+    except speedtest.SpeedError as exc:
+        _run["error"] = f"Meting mislukt: {exc}"
     except HAError as exc:
-        _run["error"] = str(exc)
+        _run["error"] = f"Gemeten, maar niet opgeslagen: {exc}"
     finally:
         _run["running"] = False
+
+
+def _begin() -> Optional[str]:
+    """Start een meting; geeft een reden terug als dat nu niet kan."""
+    with _run_lock:
+        if _run["running"]:
+            return "Er loopt al een meting."
+        wait = _run["started"] + MIN_INTERVAL_S - time.time()
+        if wait > 0:
+            return f"Wacht nog {round(wait / 60 + 0.5)} min tot de volgende meting."
+        _run.update(running=True, started=time.time(), error=None)
+    threading.Thread(target=_measure, daemon=True).start()
+    return None
+
+
+def due(now: datetime, fired: Optional[str]) -> Optional[str]:
+    """Sleutel van het meetmoment dat nu aan de beurt is, of None."""
+    key = now.strftime("%Y-%m-%d %H:%M")
+    return key if key[-5:] in SCHEDULE and key != fired else None
+
+
+def _schedule_loop() -> None:
+    fired = None
+    while True:
+        key = due(datetime.now(NL_TZ), fired)
+        if key:
+            fired = key
+            _begin()
+        time.sleep(20)
+
+
+def start_schedule() -> None:
+    if _token():                         # alleen in de add-on, niet bij ontwikkelen of testen
+        threading.Thread(target=_schedule_loop, daemon=True).start()
 
 
 @router.get("/network/speedtest")
@@ -195,31 +239,19 @@ def get_speedtest():
     now = time.time()
     with ha_db() as conn:
         history = speed_history(conn, now)
-    live, configured = None, bool(history)
-    try:
-        st = {k: _ha("GET", f"/states/{eid}") or {} for k, eid in SPEED.items()}
-        configured = True
-        live = live_result(st)
-    except HAError:
-        pass
-    last = history[-1] if history else None
-    if live and (last is None or live["ts"] >= last["ts"] or live["down"] == last["down"]):
-        last = live
-    return {"configured": configured, "running": _run["running"], "error": _run["error"],
+    last = _run["last"] or (history[-1] if history else None)
+    return {"running": _run["running"], "error": _run["error"],
             "wait_s": max(0, round(_run["started"] + MIN_INTERVAL_S - now)),
-            "last": last, "history": history, "not_recorded": bool(live) and not history}
+            "last": last, "history": history,
+            "not_recorded": bool(_run["last"]) and not _run["running"] and not history
+            and now - _run["started"] > 90}
 
 
 @router.post("/network/speedtest", status_code=202)
 def start_speedtest():
-    with _run_lock:
-        if _run["running"]:
-            raise HTTPException(409, "Er loopt al een meting.")
-        wait = _run["started"] + MIN_INTERVAL_S - time.time()
-        if wait > 0:
-            raise HTTPException(429, f"Wacht nog {round(wait / 60 + 0.5)} min tot de volgende meting.")
-        _run.update(running=True, started=time.time(), error=None)
-    threading.Thread(target=_measure, daemon=True).start()
+    reason = _begin()
+    if reason:
+        raise HTTPException(429, reason)
     return {"running": True}
 
 

@@ -49,22 +49,85 @@ def test_router_clients_picks_router(monkeypatch):
 
 def test_speed_history_groups(tmp_path):
     con = make_db(tmp_path / "x.db")
-    add(con, "sensor.speedtest_download", [("480.5", NOW - 5000), ("unavailable", NOW - 3000), ("490", NOW - 1000)])
-    add(con, "sensor.speedtest_upload", [("48", NOW - 5000 + .01), ("49", NOW - 1000)])
-    add(con, "sensor.speedtest_ping", [("11", NOW - 5000 + .02), ("12", NOW - 1000), ("12", NOW - 400)])
+    add(con, "sensor.internet_download", [("480.5", NOW - 5000), ("unavailable", NOW - 3000), ("490", NOW - 1000)])
+    add(con, "sensor.internet_upload", [("48", NOW - 5000 + .01), ("49", NOW - 1000)])
+    add(con, "sensor.internet_ping", [("11", NOW - 5000 + .02), ("12", NOW - 1000), ("12", NOW - 400)])
     h = m.speed_history(con, NOW)
     assert [(r["down"], r["up"], r["ping"]) for r in h] == [(480.5, 48.0, 11.0), (490.0, 49.0, 12.0)]
 
 
 def test_speedtest_rate_limit(monkeypatch):
-    calls = []
-    monkeypatch.setattr(m, "_ha", lambda *a, **k: calls.append(a))
+    monkeypatch.setattr(m, "_measure", lambda: m._run.update(running=False))
     m._run.update(running=False, started=0.0, error=None)
     assert m.start_speedtest() == {"running": True}
     with pytest.raises(HTTPException) as e:
         m.start_speedtest()
-    assert e.value.status_code in (409, 429)
+    assert e.value.status_code == 429
     m._run.update(running=False, started=0.0)
+
+
+def test_publish_and_status(tmp_path, monkeypatch):
+    db = tmp_path / "x.db"
+    make_db(db).commit()
+    monkeypatch.setattr("backend.db.settings.ha_db_path", str(db))
+    sent = {}
+    monkeypatch.setattr(m, "_ha", lambda me, path, body=None, **k: sent.update({path: body}))
+    monkeypatch.setattr(m.speedtest, "measure", lambda: {"down": 487.2, "up": 48.1, "ping": 9.5, "colo": "AMS"})
+    m._run.update(running=True, started=0.0, error=None, last=None)
+    m._measure()
+    assert sent["/states/sensor.internet_download"]["state"] == "487.2" and len(sent) == 3
+    r = m.get_speedtest()
+    assert r["last"]["server"] == "Amsterdam" and r["not_recorded"] and not r["running"] and r["error"] is None
+
+    def boom():
+        raise m.speedtest.SpeedError("stuk")
+    monkeypatch.setattr(m.speedtest, "measure", boom)
+    m._measure()
+    assert "stuk" in m.get_speedtest()["error"]
+    m._run.update(running=False, started=0.0, error=None, last=None)
+
+
+def test_due():
+    from datetime import datetime
+    t = datetime(2026, 12, 28, 6, 10, 5)
+    assert m.due(t, None) == "2026-12-28 06:10" and m.due(t, "2026-12-28 06:10") is None
+    assert m.due(t.replace(minute=11), None) is None
+
+
+def test_measure_against_local_server(monkeypatch):
+    import threading
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+    class H(BaseHTTPRequestHandler):
+        protocol_version = "HTTP/1.1"
+
+        def log_message(self, *a): pass
+
+        def do_GET(self):
+            n = int(self.path.split("=")[1])
+            self.send_response(200)
+            self.send_header("Content-Length", str(n))
+            self.send_header("colo", "AMS")
+            self.end_headers()
+            try:
+                while n > 0:
+                    n -= self.wfile.write(b"x" * min(n, 65536))
+            except OSError:
+                pass
+
+        def do_POST(self):
+            self.rfile.read(int(self.headers["Content-Length"]))
+            self.send_response(200)
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+
+    srv = ThreadingHTTPServer(("127.0.0.1", 0), H)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    monkeypatch.setattr(m.speedtest, "HOST", f"127.0.0.1:{srv.server_port}")
+    monkeypatch.setattr(m.speedtest, "PLAIN", True)
+    r = m.speedtest.measure(seconds=1.0, warmup=0.3)
+    assert r["colo"] == "AMS" and r["down"] > 100 and r["up"] > 10 and r["ping"] < 100
+    srv.shutdown()
 
 
 def test_blob():
@@ -74,15 +137,3 @@ def test_blob():
     assert cl.post("/api/network/blob", content=b"x" * 1000).json() == {"bytes": 1000}
     assert cl.post("/api/network/blob", content=b"x" * (m.MAX_UPLOAD + 1)).status_code == 413
 
-
-def test_speedtest_live_without_history(tmp_path, monkeypatch):
-    db = tmp_path / "x.db"
-    make_db(db).commit()
-    monkeypatch.setattr("backend.db.settings.ha_db_path", str(db))
-    vals = {"sensor.speedtest_download": "38.84", "sensor.speedtest_upload": "3.22", "sensor.speedtest_ping": "48"}
-    monkeypatch.setattr(m, "_ha", lambda me, path, *a, **k: {"state": vals[path.split("/")[-1]], "last_updated": "2026-12-27T18:04:04+00:00",
-                                                          "attributes": {"server_name": "London", "server_country": "United Kingdom"}})
-    r = m.get_speedtest()
-    assert r["last"]["down"] == 38.84 and r["last"]["server"] == "London" and r["not_recorded"] and r["configured"]
-    monkeypatch.setattr(m, "_ha", lambda *a, **k: {"state": "unknown"})
-    assert m.get_speedtest()["last"] is None

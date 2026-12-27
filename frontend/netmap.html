@@ -72,19 +72,18 @@
     <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6">
         <div class="bg-white p-4 rounded shadow">
             <h2 class="text-sm font-semibold text-gray-700 mb-1">Internetsnelheid</h2>
-            <p class="text-xs text-gray-500 italic mb-3">Van Ziggo tot de Pi, met kabel. Eén meting gebruikt enkele honderden MB en even de hele lijn.</p>
+            <p class="text-xs text-gray-500 italic mb-3">Van Ziggo tot de Pi, met kabel. Gemeten via Cloudflare, ook elke dag om 06:10 en 20:40. Eén meting gebruikt tot ongeveer 500 MB en even de hele lijn.</p>
             <template x-if="sp">
             <div>
-                <div x-show="!sp.configured" class="bg-blue-50 text-blue-900 border-l-4 border-blue-500 rounded p-3 text-sm mb-3">Voeg in Home Assistant eerst de integratie "Speedtest.net" toe.</div>
                 <div class="grid grid-cols-3 gap-2 mb-3">
                     <div><div class="text-xs text-gray-500">Download</div><div class="text-2xl font-bold text-blue-600" x-text="num(sp.last?.down)"></div><div class="text-xs text-gray-400">Mbit/s</div></div>
                     <div><div class="text-xs text-gray-500">Upload</div><div class="text-2xl font-bold text-amber-700" x-text="num(sp.last?.up)"></div><div class="text-xs text-gray-400">Mbit/s</div></div>
                     <div><div class="text-xs text-gray-500">Reactietijd</div><div class="text-2xl font-bold" x-text="num(sp.last?.ping)"></div><div class="text-xs text-gray-400">ms</div></div>
                 </div>
-                <button class="px-3 py-1 rounded text-sm bg-blue-600 text-white" :disabled="sp.running || !sp.configured || sp.wait_s > 0" :style="(sp.running || !sp.configured || sp.wait_s > 0) ? 'opacity:.5' : ''"
-                        @click="startInternet()" x-text="sp.running ? 'Bezig, ongeveer 30 seconden…' : sp.wait_s > 0 ? 'Weer mogelijk over ' + Math.ceil(sp.wait_s / 60) + ' min' : 'Meet internet nu'"></button>
+                <button class="px-3 py-1 rounded text-sm bg-blue-600 text-white" :disabled="sp.running || sp.wait_s > 0" :style="(sp.running || sp.wait_s > 0) ? 'opacity:.5' : ''"
+                        @click="startInternet()" x-text="sp.running ? 'Bezig, ongeveer 20 seconden…' : sp.wait_s > 0 ? 'Weer mogelijk over ' + Math.ceil(sp.wait_s / 60) + ' min' : 'Meet internet nu'"></button>
                 <div class="text-xs text-gray-400 mt-2" x-text="sp.last ? 'Laatste meting: ' + when(sp.last.ts) + (sp.last.server ? ' · testserver ' + sp.last.server : '') : ''"></div>
-                <div class="text-sm text-amber-700 mt-2" x-show="sp.last && sp.last.country && !/netherlands|nederland/i.test(sp.last.country)">De testserver staat in het buitenland, dus de uitslag valt te laag uit. Kies in Home Assistant bij Speedtest.net een Nederlandse server.</div>
+                <div class="text-sm text-amber-700 mt-2" x-show="sp.last && sp.last.server && sp.last.server !== 'Amsterdam'">De meting liep niet via Amsterdam en valt daardoor mogelijk lager uit.</div>
                 <div class="text-sm text-amber-700 mt-2" x-show="sp.not_recorded">Metingen worden nog niet bewaard. Herstart Home Assistant volledig.</div>
                 <div class="text-sm text-red-600 mt-2" x-show="sp.error || spError" x-text="spError || sp.error"></div>
             </div>
