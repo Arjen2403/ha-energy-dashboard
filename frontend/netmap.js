@@ -125,7 +125,7 @@ function netmapApp() {
             if (n.kind === 'device' && !n.parent) return `${n.name}: verbonden, maar de router geeft niet door waaraan.`;
             const r = this.route(n);
             let t = r.slice(0, -1).map((x, i) => `${x.name} → ${LINK[x.link]} → `).join('') + r.at(-1).name;
-            if (n.assumed) t += ' (vaste route, overgenomen uit het FRITZ!Box-overzicht)';
+            if (n.assumed) t += ' (vaste route, zelf ingevuld)';
             const down = r.find(x => x.online === false);
             return t + (down ? `. Let op: ${down.name} is offline.` : '');
         },

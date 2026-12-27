@@ -32,7 +32,7 @@ def test_build_map():
 
 def test_inverter_added_once():
     r = m.build_map([], {}, {}, True)
-    assert [n["online"] for n in r["nodes"] if n["name"].startswith("Zonnepanelen")] == [True]
+    assert [(n["online"], n["parent"], n["link"]) for n in r["nodes"] if n["name"].startswith("Zonnepanelen")] == [(True, "fritz.box", "lan")]
     r = m.build_map([c("Zonnepanelen", "fritz.box", "LAN")], {}, {}, False)
     assert [(n["parent"], n["link"]) for n in r["nodes"] if n["name"].startswith("Zonnepanelen")] == [("fritz.box", "lan")]
 

@@ -37,7 +37,7 @@ HUBS = {
     "powerlinestudeerkamer": {"name": "Powerline studeerkamer", "parent": "meterkastrepeater", "link": "powerline"},
 }
 # Apparaten achter een adapter die niet in het mesh zit: de router weet de weg niet.
-FIXED_ROUTE = {"mediabox-2": ("powerlinewoonkamer", "lan")}
+FIXED_ROUTE = {"mediabox-2": ("powerlinewoonkamer", "lan"), "zonnepanelen": (ROOT, "lan")}
 ENERGY = {
     "hw-p1meter-349852": ("P1-meter", "P1-meter"),
     "nefit-enviline": ("Warmtepomp (EMS-ESP)", "Warmtepomp (EMS-ESP)"),
@@ -102,7 +102,7 @@ def build_map(clients: list[dict], hub_online: dict[str, Optional[bool]], signal
                       "signal_dbm": signals.get(sig_key) if link == "wifi" else None})
     if not any(n.get("host", "").lower() == "zonnepanelen" for n in nodes):
         nodes.append({"id": "inverter", "host": "Zonnepanelen", "name": ENERGY["zonnepanelen"][0], "kind": "device",
-                      "parent": None, "link": "unknown", "assumed": False, "energy": True,
+                      "parent": ROOT, "link": "lan", "assumed": True, "energy": True,
                       "online": inverter_online, "signal_dbm": None})
     return {"nodes": nodes, "offline": offline}
 
