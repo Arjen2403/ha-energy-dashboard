@@ -55,11 +55,12 @@ def _mini_db(path, day):
     ents = ["sensor.p1_meter_power", "sensor.trannergy_actual_power", "sensor.socket_quooker_power",
             "sensor.socket_afwasmachine_power", "sensor.boiler_dhw_current_intern_temperature",
             "sensor.boiler_total_energy_consumption", "binary_sensor.boiler_dhw_charging",
-            "binary_sensor.boiler_heating_active"]
+            "binary_sensor.boiler_heating_active",
+            "sensor.thermostat_hc1_current_room_temperature"]
     for i, e in enumerate(ents, 1):
         con.execute("INSERT INTO states_meta VALUES (?,?)", (i, e))
     start, _ = house.day_bounds(day)
-    vals = {1: "800", 2: "1500", 3: "0", 4: "0", 5: "44.5", 7: "on", 8: "off"}
+    vals = {1: "800", 2: "1500", 3: "0", 4: "0", 5: "44.5", 7: "on", 8: "off", 9: "20.5"}
     for mid, v in vals.items():
         con.execute("INSERT INTO states(metadata_id,state,last_updated_ts) VALUES (?,?,?)", (mid, v, start + 120))
     for k, kwh in enumerate([100, 101, 102]):
@@ -78,6 +79,7 @@ def test_house_day_endpoint_sql(tmp_path, monkeypatch):
     assert len(res["t"]) == 288 and res["t"][0] == "00:00"
     s = res["series"]
     assert s["grid_w"][0] == 800 and s["pv_w"][0] == 1500 and s["house_w"][0] == 2300
+    assert s["room_c"][0] == 20.5
     assert s["tank_c"][0] == 44.5 and s["dhw"][1] == 1 and s["heat"][1] == 0
     assert s["hp_w"][1] == 2000   # 1 kWh per 30 min
     assert "kwh" in res["totals"] and "eur" in res["totals"]

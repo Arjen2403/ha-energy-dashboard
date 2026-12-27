@@ -124,7 +124,10 @@
 
         <!-- huiscontour -->
         <path d="M300 205 L620 38 L940 205 L940 535 L300 535 Z" fill="#131a29" stroke="#2a3550" stroke-width="2"/>
-        <text x="620" y="96" text-anchor="middle" fill="#8a97b3" font-size="13" letter-spacing=".1em">WONING</text>
+        <text x="620" y="88" text-anchor="middle" fill="#8a97b3" font-size="13" letter-spacing=".1em">WONING</text>
+        <a href="/heatpump.html" class="node" aria-label="Binnentemperatuur">
+          <text x="620" y="118" text-anchor="middle"><tspan class="t">Binnen </tspan><tspan class="v" id="tRoom">–</tspan></text>
+        </a>
 
         <!-- leidingen (achtergrond) -->
         <path class="pipe" id="pSun"  d="M150 175 C 250 190, 300 250, 392 268"/>
@@ -320,6 +323,7 @@
   const eur = (v) => v == null ? "–" : (v < 0 ? "−€ " : "€ ") + Math.abs(v).toFixed(2);
   const kwh = (v) => v == null ? "–" : v.toFixed(1) + " kWh";
   const TANK = "sensor.boiler_dhw_current_intern_temperature";
+  const ROOM = "sensor.thermostat_hc1_current_room_temperature";
   const DHW = "binary_sensor.boiler_dhw_charging";
   const HEAT = "binary_sensor.boiler_heating_active";
 
@@ -405,6 +409,7 @@
     $("floorPipe").setAttribute("stroke", st.heat ? "#ffb347" : "#3a3328");
     $("tHeat").textContent = st.heat ? "Vloerverwarming — aan" : "Vloerverwarming";
 
+    $("tRoom").textContent = st.room == null ? "–" : st.room.toFixed(1) + " °C";
     const tank = st.tank;
     $("tTank").textContent = tank == null ? "–" : tank.toFixed(1) + " °C";
     $("tTankMode").textContent = st.dhw ? "wordt opgewarmd" : "rust";
@@ -437,7 +442,7 @@
       pv: k.pv_w, grid: k.grid_w, house: k.house_w,
       hp: k.heatpump_w != null ? k.heatpump_w : val("derived.heatpump_elec_w"),
       quo: k.quooker_w, dish: k.afwasmachine_w, rest: k.overig_w,
-      dhw: st(DHW) === "on", heat: st(HEAT) === "on", tank: val(TANK),
+      dhw: st(DHW) === "on", heat: st(HEAT) === "on", tank: val(TANK), room: val(ROOM),
       price: k.import_price_eur_per_kwh,
     };
   }
@@ -565,7 +570,7 @@
     $("replaySlider").value = String(i);
     const s = d.series;
     const st = { pv: s.pv_w[i], grid: s.grid_w[i], house: s.house_w[i], hp: s.hp_w[i], quo: s.quooker_w[i],
-      dish: s.dish_w[i], rest: s.other_w[i], dhw: !!s.dhw[i], heat: !!s.heat[i], tank: s.tank_c[i], price: null };
+      dish: s.dish_w[i], rest: s.other_w[i], dhw: !!s.dhw[i], heat: !!s.heat[i], tank: s.tank_c[i], room: s.room_c ? s.room_c[i] : null, price: null };
     drawSchema(st, d.totals);
     $("replayLabel").textContent = `${d.date.slice(8, 10)}-${d.date.slice(5, 7)} ${d.t[i]}`;
   }

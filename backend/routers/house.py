@@ -25,6 +25,7 @@ POWER = {
     "dish_w": "sensor.socket_afwasmachine_power",
 }
 TANK = "sensor.boiler_dhw_current_intern_temperature"
+ROOM = "sensor.thermostat_hc1_current_room_temperature"
 HP_COUNTER = "sensor.boiler_total_energy_consumption"
 DHW = "binary_sensor.boiler_dhw_charging"
 HEAT = "binary_sensor.boiler_heating_active"
@@ -181,6 +182,8 @@ def get_house_day(date_str: Optional[str] = Query(None, alias="date")):
                                         _last_before(conn, eid, start))
         series["tank_c"] = fill_forward(buckets, _bucketed_mean(conn, TANK, start, end),
                                         _last_before(conn, TANK, start), max_gap=6 * 3600)
+        series["room_c"] = fill_forward(buckets, _bucketed_mean(conn, ROOM, start, end),
+                                        _last_before(conn, ROOM, start), max_gap=12 * 3600)
         steps_rows = conn.execute(
             """
             SELECT s.state, s.last_updated_ts AS ts FROM states s
