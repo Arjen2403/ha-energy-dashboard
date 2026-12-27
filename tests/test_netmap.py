@@ -30,6 +30,13 @@ def test_build_map():
     assert all(n["parent"] in ids for n in r["nodes"] if n["parent"])
 
 
+def test_inverter_added_once():
+    r = m.build_map([], {}, {}, True)
+    assert [n["online"] for n in r["nodes"] if n["name"].startswith("Zonnepanelen")] == [True]
+    r = m.build_map([c("Zonnepanelen", "fritz.box", "LAN")], {}, {}, False)
+    assert [(n["parent"], n["link"]) for n in r["nodes"] if n["name"].startswith("Zonnepanelen")] == [("fritz.box", "lan")]
+
+
 def test_router_clients_picks_router(monkeypatch):
     def ha(method, path, body=None, timeout=15):
         if "config_entries" in path:

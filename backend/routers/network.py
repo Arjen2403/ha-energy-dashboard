@@ -42,7 +42,7 @@ DEVICES = [
     {"name": "Warmtepomp (EMS-ESP)", "data": "sensor.boiler_outside_temperature",
      "tracker": "sensor.netwerk_warmtepomp", "signal": "sensor.nefit_enviline_signal_strength",
      "via": "sensor.netwerk_warmtepomp_via"},
-    {"name": "Zonne-omvormer", "data": "sensor.trannergy_actual_power", "tracker": None, "signal": None},
+    {"name": "Zonnepanelen (omvormer)", "data": "sensor.trannergy_actual_power", "tracker": None, "signal": None},
     {"name": "Stekker Quooker", "data": "sensor.socket_quooker_power",
      "tracker": "sensor.netwerk_stekker_quooker", "signal": "sensor.energysocketquooker_signal_strength"},
     {"name": "Stekker afwasmachine", "data": "sensor.socket_afwasmachine_power",

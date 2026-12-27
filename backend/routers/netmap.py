@@ -45,6 +45,8 @@ ENERGY = {
     "energysocketafwasmachine": ("Stekker afwasmachine", "Stekker afwasmachine"),
     "nikocontroller": ("Niko-controller", "Niko-controller"),
     "duco": ("Duco-ventilatie", "Duco-ventilatie"),
+    "zonnepanelen": ("Zonnepanelen (omvormer)", None),
+    "tk-850-jh3e-net": ("Nefit-internetmodule", None),      # MAC van Bosch; gateway voor de app
     "homeassistant": ("Home Assistant (Pi)", None),
 }
 UUID = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-", re.I)
@@ -57,8 +59,13 @@ def _link(connection_type: str) -> str:
     return {"LAN": "lan", "WLAN": "wifi", "PLC": "powerline"}.get((connection_type or "").upper(), "unknown")
 
 
-def build_map(clients: list[dict], hub_online: dict[str, Optional[bool]], signals: dict[str, Optional[float]]) -> dict:
-    """Maak van de clientlijst van de router een platte lijst knopen met een ouder."""
+def build_map(clients: list[dict], hub_online: dict[str, Optional[bool]], signals: dict[str, Optional[float]],
+              inverter_online: Optional[bool] = None) -> dict:
+    """Maak van de clientlijst van de router een platte lijst knopen met een ouder.
+
+    De omvormer (192.168.178.113) staat niet in het mesh-overzicht van de router. Zolang
+    dat zo is, komt hij er los bij met de status uit de zonnepaneeldata.
+    """
     online = dict(hub_online)
     for c in clients:
         key = (c.get("hostname") or "").lower()
@@ -93,6 +100,10 @@ def build_map(clients: list[dict], hub_online: dict[str, Optional[bool]], signal
         nodes.append({"id": f"c{i}", "host": host, "name": name, "kind": "device", "parent": parent or None,
                       "link": link, "assumed": assumed, "energy": key in ENERGY, "online": True,
                       "signal_dbm": signals.get(sig_key) if link == "wifi" else None})
+    if not any(n.get("host", "").lower() == "zonnepanelen" for n in nodes):
+        nodes.append({"id": "inverter", "host": "Zonnepanelen", "name": ENERGY["zonnepanelen"][0], "kind": "device",
+                      "parent": None, "link": "unknown", "assumed": False, "energy": True,
+                      "online": inverter_online, "signal_dbm": None})
     return {"nodes": nodes, "offline": offline}
 
 
@@ -126,7 +137,9 @@ def get_map():
             for d in DEVICES:
                 s = _latest(conn, d["signal"])
                 signals[d["name"]] = _num(s[0]) if s else None
-        result = {**build_map(clients, hub_online, signals), "ts": time.time()}
+            pv = _latest(conn, "sensor.trannergy_actual_power")
+        inverter = None if pv is None else pv[0] not in NO_DATA
+        result = {**build_map(clients, hub_online, signals, inverter), "ts": time.time()}
         _map_cache["map"] = result
         return result
 

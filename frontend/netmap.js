@@ -2,7 +2,7 @@
 function netmapApp() {
     const NS = 'http://www.w3.org/2000/svg';
     const LINK = { lan: 'kabel', wifi: 'wifi', powerline: 'Powerline', unknown: 'onbekend' };
-    const ICONS = [[/nefit/, '🌡️'], [/p1meter/, '⚡'], [/quooker/, '🚰'], [/afwas/, '🍽️'], [/niko/, '💡'], [/duco/, '🌬️'],
+    const ICONS = [[/zonnepanelen/, '☀️'], [/tk-850/, '📡'], [/nefit/, '🌡️'], [/p1meter/, '⚡'], [/quooker/, '🚰'], [/afwas/, '🍽️'], [/niko/, '💡'], [/duco/, '🌬️'],
         [/homeassistant/, '🏠'], [/watch/, '⌚'], [/ipad|mediapad|tab/, '📱'], [/iphone|android|phone/, '📱'], [/mediabox|chromecast|tv/, '📺'],
         [/wash/, '🧺'], [/xpar|laptop|pc-/, '💻'], [/ring/, '🔔'], [/dreame|worx/, '🤖'], [/^hp/, '🖨️']];
     const icon = n => n.kind === 'router' ? '🛜' : n.kind === 'hub' ? '🔌'
@@ -121,6 +121,7 @@ function netmapApp() {
         },
         describe(n) {
             if (n.kind === 'router') return 'FRITZ!Box 4060: het hart van je netwerk.';
+            if (n.host === 'Zonnepanelen' && !n.parent) return `${n.name}: ` + (n.online === false ? 'geeft nu geen data.' : n.online ? 'geeft data. De router geeft niet door waaraan hij hangt.' : 'nog geen data.');
             if (n.kind === 'device' && !n.parent) return `${n.name}: verbonden, maar de router geeft niet door waaraan.`;
             const r = this.route(n);
             let t = r.slice(0, -1).map((x, i) => `${x.name} → ${LINK[x.link]} → `).join('') + r.at(-1).name;
