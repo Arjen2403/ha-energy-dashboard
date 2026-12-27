@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="manifest" href="/manifest.json">
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+    <link rel="icon" type="image/x-icon" href="/favicon.ico">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="Energy">
+    <meta name="theme-color" content="#3b82f6">
+    <title>Netwerk — HA Energy Dashboard</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.plot.ly/plotly-2.30.0.min.js"></script>
+    <script src="/shared.js"></script>
+    <script src="/network.js"></script>
+    <script defer src="https://unpkg.com/alpinejs@3.13.0/dist/cdn.min.js"></script>
+    <link rel="stylesheet" href="/theme.css">
+    <script src="/theme.js"></script>
+</head>
+<body class="bg-gray-50 text-gray-900">
+
+<nav></nav>
+
+<div class="max-w-6xl mx-auto px-6" x-data="networkApp()" x-init="load()">
+
+    <h1 class="text-2xl font-bold mb-1">Netwerk</h1>
+    <p class="text-sm text-gray-500 italic mb-4">Internetverbinding via de FRITZ!Box en de bereikbaarheid van de apparaten die de energiedata leveren. Ververst elke minuut.</p>
+
+    <div class="flex gap-2 mb-4">
+        <template x-for="r in ranges" :key="r.key">
+            <button class="px-3 py-1 rounded text-sm" :class="range === r.key ? 'bg-blue-600 text-white' : 'bg-gray-200'"
+                    :aria-pressed="range === r.key" @click="setRange(r.key)" x-text="r.label"></button>
+        </template>
+    </div>
+
+    <div x-show="error" class="bg-red-50 border border-red-200 text-red-700 p-4 rounded mb-4" x-text="error"></div>
+    <div x-show="d" x-html="verdictHtml"></div>
+
+    <template x-if="d">
+    <div>
+        <div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
+            <div class="bg-white p-4 rounded shadow">
+                <div class="text-sm text-gray-500">Internet</div>
+                <div class="text-2xl font-bold" :class="d.connection.online === null ? 'text-gray-400' : d.connection.online ? 'text-green-600' : 'text-red-600'"
+                     x-text="d.connection.online === null ? '–' : d.connection.online ? 'Verbonden' : 'Verbroken'"></div>
+                <div class="text-xs text-gray-400 mt-1" x-text="d.connection.online && d.connection.since ? 'sinds ' + fmtDate(d.connection.since) : ''"></div>
+            </div>
+            <div class="bg-white p-4 rounded shadow">
+                <div class="text-sm text-gray-500">Beschikbaarheid</div>
+                <div class="text-2xl font-bold" x-text="fmtPct(d.connection.availability_pct)"></div>
+                <div class="text-xs text-gray-400 mt-1" x-text="outageSummary"></div>
+            </div>
+            <div class="bg-white p-4 rounded shadow">
+                <div class="text-sm text-gray-500">Snelheid nu</div>
+                <div class="text-2xl font-bold" x-text="'↓ ' + fmtMbit(d.now.down_mbit)"></div>
+                <div class="text-xs text-gray-400 mt-1" x-text="'↑ ' + fmtMbit(d.now.up_mbit) + ' · Mbit/s'"></div>
+            </div>
+            <div class="bg-white p-4 rounded shadow">
+                <div class="text-sm text-gray-500" x-text="'Dataverbruik ' + rangeLabel"></div>
+                <div class="text-2xl font-bold" x-text="fmtGb(total('down') + total('up'))"></div>
+                <div class="text-xs text-gray-400 mt-1" x-text="'↓ ' + fmtGb(total('down')) + ' · ↑ ' + fmtGb(total('up'))"></div>
+            </div>
+        </div>
+
+        <div class="bg-white p-4 rounded shadow mb-6 overflow-x-auto">
+            <h2 class="text-sm font-semibold text-gray-700 mb-1">Energie-apparaten</h2>
+            <p class="text-xs text-gray-500 italic mb-3">Komt er data binnen, en zo niet: ligt dat aan het netwerk of aan het apparaat zelf?</p>
+            <table class="w-full text-sm">
+                <thead><tr class="text-left"><th class="p-2">Apparaat</th><th class="p-2">Status</th><th class="p-2">Op netwerk</th><th class="p-2">Wifi-signaal</th></tr></thead>
+                <tbody>
+                <template x-for="x in d.devices" :key="x.name">
+                    <tr class="border-t">
+                        <td class="p-2" x-text="x.name"></td>
+                        <td class="p-2"><span :class="statusOf(x).cls" x-text="statusOf(x).icon + ' ' + statusOf(x).text"></span>
+                            <span class="text-xs text-gray-400" x-show="x.since" x-text="'sinds ' + fmtDate(x.since)"></span></td>
+                        <td class="p-2" x-text="x.network === null ? (x.tracked ? 'nog niet gemeten' : 'niet gevolgd') : x.network ? 'ja' : 'nee'"
+                            :class="x.network === null ? 'text-gray-400' : ''"></td>
+                        <td class="p-2" :class="signalOf(x).cls" x-text="signalOf(x).text"></td>
+                    </tr>
+                </template>
+                </tbody>
+            </table>
+        </div>
+
+        <div class="bg-white p-4 rounded shadow mb-6">
+            <h2 class="text-sm font-semibold text-gray-700 mb-1">Internetsnelheid in gebruik (Mbit/s)</h2>
+            <p class="text-xs text-gray-500 italic mb-3" x-text="'Wat er werkelijk door de lijn ging, geen snelheidstest. ' + (range === '24h' ? 'Gemiddelde per 5 minuten.' : 'Gemiddelde per uur.')"></p>
+            <div id="speed-chart" class="h-72" x-show="d.speed.length"></div>
+            <div class="text-sm text-gray-400" x-show="!d.speed.length">Nog geen metingen in deze periode.</div>
+        </div>
+
+        <div class="bg-white p-4 rounded shadow mb-6">
+            <h2 class="text-sm font-semibold text-gray-700 mb-3" x-text="'Dataverbruik per ' + (range === '24h' ? 'uur' : 'dag') + ' (GB)'"></h2>
+            <div id="usage-chart" class="h-64" x-show="d.usage.length"></div>
+            <div class="text-sm text-gray-400" x-show="!d.usage.length">Verschijnt zodra Home Assistant twee volle uren heeft gemeten.</div>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6">
+            <div class="bg-white p-4 rounded shadow overflow-x-auto">
+                <h2 class="text-sm font-semibold text-gray-700 mb-3">Router en adapters</h2>
+                <table class="w-full text-sm">
+                    <thead><tr class="text-left"><th class="p-2">Naam</th><th class="p-2">Status</th><th class="p-2">Temp.</th><th class="p-2">Gestart</th><th class="p-2">Update</th></tr></thead>
+                    <tbody>
+                    <template x-for="m in d.mesh" :key="m.name">
+                        <tr class="border-t">
+                            <td class="p-2" x-text="m.name"></td>
+                            <td class="p-2" :class="m.online === null ? 'text-gray-400' : m.online ? 'text-green-600' : 'text-red-600'"
+                                x-text="m.online === null ? '–' : m.online ? 'online' : 'offline'"></td>
+                            <td class="p-2" x-text="m.cpu_c === null ? '–' : Math.round(m.cpu_c) + ' °C'"></td>
+                            <td class="p-2" x-text="m.boot ? fmtDate(m.boot) : '–'"></td>
+                            <td class="p-2" :class="m.update_available ? 'text-amber-700' : ''"
+                                x-text="m.update_available === null ? '–' : m.update_available ? 'beschikbaar' : 'nee'"></td>
+                        </tr>
+                    </template>
+                    </tbody>
+                </table>
+            </div>
+            <div class="bg-white p-4 rounded shadow">
+                <h2 class="text-sm font-semibold text-gray-700 mb-3">Storingen in deze periode</h2>
+                <div class="text-sm text-gray-400" x-show="!d.connection.outages.length"
+                     x-text="d.connection.measured_since ? 'Geen storingen gemeten.' : 'Nog geen metingen.'"></div>
+                <ul class="text-sm space-y-1">
+                    <template x-for="o in d.connection.outages.slice(0, 10)" :key="o.start">
+                        <li x-text="fmtDate(o.start) + ' · ' + fmtMin(o.minutes) + (o.ongoing ? ' (duurt nog)' : '')"></li>
+                    </template>
+                </ul>
+                <p class="text-xs text-gray-400 mt-3" x-show="d.connection.measured_since" x-text="'Gemeten vanaf ' + fmtDate(d.connection.measured_since) + '. Tijd dat Home Assistant uit stond telt niet mee.'"></p>
+            </div>
+        </div>
+    </div>
+    </template>
+
+    <div class="text-xs text-gray-400 text-right mt-2 mb-6" x-text="lastUpdated ? 'Bijgewerkt: ' + lastUpdated : ''"></div>
+</div>
+
+</body>
+</html>

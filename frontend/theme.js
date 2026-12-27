@@ -16,6 +16,7 @@
     { href: "/solar.html",    label: "Zon" },
     { href: "/strategy.html", label: "Strategie" },
     { href: "/grid.html",     label: "Net / Fases" },
+    { href: "/network.html",  label: "Netwerk" },
   ];
   window.ES_PAGES = PAGES;
 

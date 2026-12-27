@@ -303,6 +303,7 @@
       <a class="tile" href="/hpstatus.html"><div class="ic">🚿</div><div><b>WP-status</b><span id="sHpStatus">tapwater &amp; verwarming aan/uit</span></div></a>
       <a class="tile" href="/solar.html"><div class="ic">☀️</div><div><b>Zon</b><span id="sSolar">opbrengst &amp; eigen gebruik</span></div></a>
       <a class="tile" href="/grid.html"><div class="ic">🔌</div><div><b>Net / Fases</b><span id="sGrid">fasebalans &amp; spanning</span></div></a>
+      <a class="tile" href="/network.html"><div class="ic">📶</div><div><b>Netwerk</b><span id="sNet">router &amp; energie-apparaten</span></div></a>
       <a class="tile" href="/strategy.html"><div class="ic">🧭</div><div><b>Strategie</b><span>Essent vast vs dynamisch, batterij</span></div></a>
       <a class="tile" href="/insights.html"><div class="ic">💡</div><div><b>Inzichten</b><span>alles in één oogopslag</span></div></a>
       <a class="tile" href="/mobile.html"><div class="ic">📱</div><div><b>Mobiel</b><span>compacte telefoonweergave</span></div></a>
@@ -513,6 +514,12 @@
     $("banner").style.display = failed ? "block" : "none";
     $("banner").textContent = failed ? `${failed} van de 5 gegevensbronnen gaven geen antwoord; de rest is wel bijgewerkt.` : "";
     try { renderLive(ov, hp, costs, flows, grid); } catch (e) { console.error(e); }
+    getJSON("/api/network?range=24h").then((n) => {
+      if (!n.has_data) return;
+      const ok = n.devices.filter((d) => d.status === "ok").length;
+      $("sNet").textContent = (n.connection.online === false ? "internet UIT" : n.connection.online ? "internet aan" : "internet ?")
+        + ` · ${ok}/${n.devices.length} apparaten meten`;
+    }).catch(() => {});
   }
   async function loadLiveDay() {
     try { S.liveDay = await getJSON("/api/house/day"); } catch (e) { S.liveDay = null; }
