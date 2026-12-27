@@ -45,7 +45,7 @@ ENERGY = {
     "energysocketafwasmachine": ("Stekker afwasmachine", "Stekker afwasmachine"),
     "nikocontroller": ("Niko-controller", "Niko-controller"),
     "duco": ("Duco-ventilatie", "Duco-ventilatie"),
-    "zonnepanelen": ("Zonnepanelen (omvormer)", None),
+    "zonnepanelen": ("Zonnepanelen", None),
     "tk-850-jh3e-net": ("Nefit-internetmodule", None),      # MAC van Bosch; gateway voor de app
     "homeassistant": ("Home Assistant (Pi)", None),
 }
