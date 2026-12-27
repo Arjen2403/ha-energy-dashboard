@@ -1,0 +1,216 @@
+"""Netwerkkaart en snelheidsmetingen.
+
+GET  /api/network/map         live boom: welk apparaat hangt waaraan, en hoe
+GET  /api/network/speedtest   laatste internetmeting + historie (Speedtest.net-integratie in HA)
+POST /api/network/speedtest   start een internetmeting
+GET  /api/network/blob        testdata voor de meting telefoon/laptop <-> huis (download)
+POST /api/network/blob        idem (upload; data wordt meteen weggegooid)
+
+De kaart komt live uit de FRITZ!Box-integratie van Home Assistant en wordt bewust
+NERGENS opgeslagen: er staan ook telefoons van gezinsleden op.
+"""
+from __future__ import annotations
+
+import os
+import re
+import threading
+import time
+from typing import Optional
+
+from cachetools import TTLCache
+from fastapi import APIRouter, HTTPException, Request, Response
+
+from ..db import ha_db
+from .dhw_boost import HAError, _ha
+from .network import DEVICES, MESH, NO_DATA, _iso, _latest, _num
+
+router = APIRouter()
+
+# ------------------------------------------------------------------ kaart
+ROOT = "fritz.box"
+# Vaste bekabeling volgens het mesh-overzicht van de FRITZ!Box (27-12-2026); de
+# integratie geeft de verbindingen tussen de Powerline-adapters zelf niet door.
+HUBS = {
+    "meterkastrepeater": {"name": "Repeater meterkast", "parent": ROOT, "link": "lan"},
+    "powerlineschuur": {"name": "Powerline schuur", "parent": "meterkastrepeater", "link": "powerline"},
+    "powerlinewoonkamer": {"name": "Powerline woonkamer", "parent": "meterkastrepeater", "link": "powerline"},
+    "powerlinestudeerkamer": {"name": "Powerline studeerkamer", "parent": "meterkastrepeater", "link": "powerline"},
+}
+# Apparaten achter een adapter die niet in het mesh zit: de router weet de weg niet.
+FIXED_ROUTE = {"mediabox-2": ("powerlinewoonkamer", "lan")}
+ENERGY = {
+    "hw-p1meter-349852": ("P1-meter", "P1-meter"),
+    "nefit-enviline": ("Warmtepomp (EMS-ESP)", "Warmtepomp (EMS-ESP)"),
+    "energysocketquooker": ("Stekker Quooker", "Stekker Quooker"),
+    "energysocketafwasmachine": ("Stekker afwasmachine", "Stekker afwasmachine"),
+    "nikocontroller": ("Niko-controller", "Niko-controller"),
+    "duco": ("Duco-ventilatie", "Duco-ventilatie"),
+    "homeassistant": ("Home Assistant (Pi)", None),
+}
+UUID = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-", re.I)
+
+_map_cache: TTLCache = TTLCache(maxsize=1, ttl=25)
+_map_lock = threading.Lock()
+
+
+def _link(connection_type: str) -> str:
+    return {"LAN": "lan", "WLAN": "wifi", "PLC": "powerline"}.get((connection_type or "").upper(), "unknown")
+
+
+def build_map(clients: list[dict], hub_online: dict[str, Optional[bool]], signals: dict[str, Optional[float]]) -> dict:
+    """Maak van de clientlijst van de router een platte lijst knopen met een ouder."""
+    online = dict(hub_online)
+    for c in clients:
+        key = (c.get("hostname") or "").lower()
+        if key in ("meterkastrepeater", "powerlinewoonkamer"):
+            online[key] = bool(c.get("is_connected"))
+
+    nodes = [{"id": ROOT, "name": "FRITZ!Box 4060", "kind": "router", "parent": None, "link": None, "online": True}]
+    for key, h in HUBS.items():
+        nodes.append({"id": key, "name": h["name"], "kind": "hub", "parent": h["parent"], "link": h["link"],
+                      "online": online.get(key)})
+    known = {n["id"] for n in nodes}
+
+    offline = 0
+    for i, c in enumerate(clients):
+        host = c.get("hostname") or "onbekend"
+        key = host.lower()
+        if key in HUBS:
+            continue
+        if not c.get("is_connected"):
+            offline += 1
+            continue
+        parent, link, assumed = (c.get("connected_to") or "").lower(), _link(c.get("connection_type")), False
+        if not parent and key in FIXED_ROUTE:
+            (parent, link), assumed = FIXED_ROUTE[key], True
+        if parent and parent not in known:        # nieuw wifi-punt dat we nog niet kennen
+            nodes.append({"id": parent, "name": c["connected_to"], "kind": "hub", "parent": ROOT,
+                          "link": "unknown", "online": True})
+            known.add(parent)
+        name, sig_key = ENERGY.get(key, (host, None))
+        if UUID.match(name):
+            name = f"Naamloos apparaat ({name[:4]})"
+        nodes.append({"id": f"c{i}", "host": host, "name": name, "kind": "device", "parent": parent or None,
+                      "link": link, "assumed": assumed, "energy": key in ENERGY, "online": True,
+                      "signal_dbm": signals.get(sig_key) if link == "wifi" else None})
+    return {"nodes": nodes, "offline": offline}
+
+
+def _router_clients() -> list[dict]:
+    entries = _ha("GET", "/config/config_entries/entry?domain=fritz") or []
+    entries = [e for e in entries if e.get("state") == "loaded"]
+    entries.sort(key=lambda e: "box" not in (e.get("title") or "").lower())     # FRITZ!Box eerst
+    for e in entries:
+        info = ((_ha("GET", f"/diagnostics/config_entry/{e['entry_id']}", timeout=30) or {})
+                .get("data") or {}).get("device_info") or {}
+        if info.get("is_router"):
+            return info.get("client_devices") or []
+    raise HAError("De FRITZ!Box-integratie is niet geladen in Home Assistant.")
+
+
+@router.get("/network/map")
+def get_map():
+    with _map_lock:                                 # nooit twee routerbevragingen tegelijk
+        if "map" in _map_cache:
+            return _map_cache["map"]
+        try:
+            clients = _router_clients()
+        except HAError as exc:
+            raise HTTPException(502, str(exc))
+        hub_online, signals = {}, {}
+        with ha_db() as conn:
+            for key in ("powerlineschuur", "powerlinestudeerkamer"):
+                m = next(m for m in MESH if m["name"] == HUBS[key]["name"])
+                up = _latest(conn, m["uptime"])
+                hub_online[key] = None if up is None or up[0] == "unknown" else up[0] != "unavailable"
+            for d in DEVICES:
+                s = _latest(conn, d["signal"])
+                signals[d["name"]] = _num(s[0]) if s else None
+        result = {**build_map(clients, hub_online, signals), "ts": time.time()}
+        _map_cache["map"] = result
+        return result
+
+
+# ------------------------------------------------------------------ internetmeting
+SPEED = {"down": "sensor.speedtest_download", "up": "sensor.speedtest_upload", "ping": "sensor.speedtest_ping"}
+MIN_INTERVAL_S = 300        # een meting gebruikt de hele lijn en honderden MB's
+_run = {"running": False, "started": 0.0, "error": None}
+_run_lock = threading.Lock()
+
+
+def speed_history(conn, now: float, days: int = 30) -> list[dict]:
+    """Metingen van de laatste `days` dagen; de drie sensoren van één meting horen bij elkaar."""
+    out: list[dict] = []
+    rows = []
+    for key, eid in SPEED.items():
+        rows += [(r["ts"], key, _num(r["state"])) for r in conn.execute(
+            """
+            SELECT state, last_updated_ts AS ts FROM states
+            WHERE metadata_id = (SELECT metadata_id FROM states_meta WHERE entity_id = ?)
+              AND last_updated_ts >= ? ORDER BY last_updated_ts
+            """, (eid, now - days * 86400)) if r["state"] not in NO_DATA]
+    for ts, key, val in sorted(rows):
+        if not out or ts - out[-1]["_t"] > 30:
+            out.append({"_t": ts, "ts": _iso(ts), "down": None, "up": None, "ping": None})
+        out[-1][key] = val
+    # na een herstart herhaalt HA soms alleen de oude waarde: zonder download geen meting
+    return [{k: v for k, v in r.items() if k != "_t"} for r in out if r["down"]]
+
+
+def _measure() -> None:
+    try:
+        _ha("POST", "/services/homeassistant/update_entity", {"entity_id": SPEED["down"]}, timeout=180)
+        _run["error"] = None
+    except HAError as exc:
+        _run["error"] = str(exc)
+    finally:
+        _run["running"] = False
+
+
+@router.get("/network/speedtest")
+def get_speedtest():
+    now = time.time()
+    with ha_db() as conn:
+        history = speed_history(conn, now)
+    try:
+        _ha("GET", f"/states/{SPEED['down']}")
+        configured = True
+    except HAError:
+        configured = bool(history)
+    return {"configured": configured, "running": _run["running"], "error": _run["error"],
+            "wait_s": max(0, round(_run["started"] + MIN_INTERVAL_S - now)),
+            "last": history[-1] if history else None, "history": history}
+
+
+@router.post("/network/speedtest", status_code=202)
+def start_speedtest():
+    with _run_lock:
+        if _run["running"]:
+            raise HTTPException(409, "Er loopt al een meting.")
+        wait = _run["started"] + MIN_INTERVAL_S - time.time()
+        if wait > 0:
+            raise HTTPException(429, f"Wacht nog {round(wait / 60 + 0.5)} min tot de volgende meting.")
+        _run.update(running=True, started=time.time(), error=None)
+    threading.Thread(target=_measure, daemon=True).start()
+    return {"running": True}
+
+
+# ------------------------------------------------------------------ meting binnenshuis
+BLOB = os.urandom(8 * 1024 * 1024)      # niet samen te persen, één keer in het geheugen
+MAX_UPLOAD = 16 * 1024 * 1024
+
+
+@router.get("/network/blob")
+def get_blob(size: int = len(BLOB)):
+    return Response(BLOB[:max(1, min(size, len(BLOB)))], media_type="application/octet-stream",
+                    headers={"Cache-Control": "no-store"})
+
+
+@router.post("/network/blob")
+async def post_blob(request: Request):
+    n = 0
+    async for chunk in request.stream():
+        n += len(chunk)
+        if n > MAX_UPLOAD:
+            raise HTTPException(413, "Te groot")
+    return {"bytes": n}

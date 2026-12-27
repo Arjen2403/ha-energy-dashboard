@@ -2,7 +2,7 @@
 from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
 
-from .routers import (costs, dhw_boost, export_status, flows, grid, heatpump, house, hp_live, hp_status, meta, network, overview,
+from .routers import (costs, dhw_boost, export_status, flows, grid, heatpump, house, hp_live, hp_status, meta, netmap, network, overview,
                       planner, solar, stove, strategy)
 
 app = FastAPI(
@@ -27,5 +27,6 @@ app.include_router(planner.router, prefix="/api")
 app.include_router(dhw_boost.router, prefix="/api")
 app.include_router(export_status.router, prefix="/api")
 app.include_router(network.router, prefix="/api")
+app.include_router(netmap.router, prefix="/api")
 
 app.mount("/", StaticFiles(directory="frontend", html=True), name="frontend")

@@ -17,6 +17,7 @@
     { href: "/strategy.html", label: "Strategie" },
     { href: "/grid.html",     label: "Net / Fases" },
     { href: "/network.html",  label: "Netwerk" },
+    { href: "/netmap.html",   label: "Netwerkkaart" },
   ];
   window.ES_PAGES = PAGES;
 

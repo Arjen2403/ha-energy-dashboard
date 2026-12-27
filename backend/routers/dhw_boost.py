@@ -59,7 +59,7 @@ def _token() -> Optional[str]:
     return tok
 
 
-def _ha(method: str, path: str, body: Optional[dict] = None):
+def _ha(method: str, path: str, body: Optional[dict] = None, timeout: int = 15):
     token = _token()
     base = os.environ.get("HA_API_BASE", "http://supervisor/core/api")
     if not token:
@@ -69,7 +69,7 @@ def _ha(method: str, path: str, body: Optional[dict] = None):
     req = urllib.request.Request(base + path, data=data, method=method, headers={
         "Authorization": f"Bearer {token}", "Content-Type": "application/json"})
     try:
-        with urllib.request.urlopen(req, timeout=15) as resp:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
             raw = resp.read().decode("utf-8")
             return json.loads(raw) if raw else None
     except Exception as exc:  # noqa: BLE001

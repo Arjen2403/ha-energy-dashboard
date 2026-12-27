@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="manifest" href="/manifest.json">
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+    <link rel="icon" type="image/x-icon" href="/favicon.ico">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="Energy">
+    <meta name="theme-color" content="#3b82f6">
+    <title>Netwerkkaart — HA Energy Dashboard</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.plot.ly/plotly-2.30.0.min.js"></script>
+    <script src="/shared.js"></script>
+    <script src="/netmap.js"></script>
+    <script defer src="https://unpkg.com/alpinejs@3.13.0/dist/cdn.min.js"></script>
+    <link rel="stylesheet" href="/theme.css">
+    <script src="/theme.js"></script>
+    <style>
+      .nm-link { fill: none; stroke-width: 2.5; opacity: .75; }
+      .nm-link.lan { stroke: var(--ok); }
+      .nm-link.wifi { stroke: var(--cold); stroke-dasharray: 5 7; animation: nm-flow 1.4s linear infinite; }
+      .nm-link.powerline { stroke: var(--warm); stroke-dasharray: 14 5; animation: nm-flow 2.2s linear infinite; }
+      .nm-link.unknown { stroke: var(--mut); stroke-dasharray: 2 6; }
+      .nm-link.off { stroke: var(--bad); opacity: .45; animation: none; }
+      @keyframes nm-flow { to { stroke-dashoffset: -48; } }
+      .nm-node { cursor: pointer; outline: none; }
+      .nm-node rect { fill: var(--card2); stroke: var(--line); stroke-width: 1.5; }
+      .nm-node.router rect { stroke: var(--cold); stroke-width: 2.5; }
+      .nm-node.hub rect { stroke: var(--warm); }
+      .nm-node.energy rect { stroke: var(--pv); }
+      .nm-node.off rect { stroke: var(--bad); stroke-dasharray: 4 4; }
+      .nm-node text { fill: var(--txt); font-size: 13px; }
+      .nm-node .sub { fill: var(--mut); font-size: 11px; }
+      .nm-node.moved rect { animation: nm-pulse 1s ease-in-out 8; }
+      @keyframes nm-pulse { 50% { stroke: var(--ok); stroke-width: 5; } }
+      .nm-focus .nm-node:not(.hit), .nm-focus .nm-link:not(.hit) { opacity: .15; }
+      .nm-node:focus-visible rect { stroke: #fff; stroke-width: 3; }
+      .nm-node, .nm-link { transition: opacity .2s; }
+      .nm-key { display: inline-block; width: 26px; height: 0; border-top: 3px solid; vertical-align: middle; margin-right: 6px; }
+      @media (prefers-reduced-motion: reduce) { .nm-link, .nm-node rect { animation: none !important; } }
+    </style>
+</head>
+<body class="bg-gray-50 text-gray-900">
+
+<nav></nav>
+
+<div class="max-w-6xl mx-auto px-6" x-data="netmapApp()" x-init="init()">
+    <h1 class="text-2xl font-bold mb-1">Netwerkkaart</h1>
+    <p class="text-sm text-gray-500 italic mb-4">Welk apparaat hangt nu waaraan, en hoe? Ververst elke 30 seconden. Tik op een apparaat om zijn route naar de router te zien. Deze kaart wordt niet opgeslagen.</p>
+
+    <div x-show="mapError" class="bg-red-50 border border-red-200 text-red-700 p-4 rounded mb-4" x-text="mapError"></div>
+
+    <div class="bg-white p-4 rounded shadow mb-6">
+        <div class="flex gap-2 flex-wrap items-center mb-3">
+            <button class="px-3 py-1 rounded text-sm" :class="!onlyEnergy ? 'bg-blue-600 text-white' : 'bg-gray-200'" :aria-pressed="!onlyEnergy" @click="onlyEnergy = false; draw()">Alles</button>
+            <button class="px-3 py-1 rounded text-sm" :class="onlyEnergy ? 'bg-blue-600 text-white' : 'bg-gray-200'" :aria-pressed="onlyEnergy" @click="onlyEnergy = true; draw()">Alleen energie</button>
+            <span class="text-xs text-gray-400" x-text="summary"></span>
+        </div>
+        <div class="flex gap-4 flex-wrap text-xs text-gray-500 mb-3">
+            <span><i class="nm-key" style="border-color:var(--ok)"></i>Kabel</span>
+            <span><i class="nm-key" style="border-color:var(--cold);border-top-style:dotted"></i>Wifi</span>
+            <span><i class="nm-key" style="border-color:var(--warm);border-top-style:dashed"></i>Powerline</span>
+            <span><i class="nm-key" style="border-color:var(--bad)"></i>Offline</span>
+        </div>
+        <div x-ref="map" class="w-full"><div class="text-sm text-gray-400" x-show="!nodes.length && !mapError">Kaart laden…</div></div>
+        <p class="text-sm mt-3" style="min-height:1.4em" aria-live="polite" x-text="detail"></p>
+    </div>
+
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6">
+        <div class="bg-white p-4 rounded shadow">
+            <h2 class="text-sm font-semibold text-gray-700 mb-1">Internetsnelheid</h2>
+            <p class="text-xs text-gray-500 italic mb-3">Van Ziggo tot de Pi, met kabel. Eén meting gebruikt enkele honderden MB en even de hele lijn.</p>
+            <template x-if="sp">
+            <div>
+                <div x-show="!sp.configured" class="bg-blue-50 text-blue-900 border-l-4 border-blue-500 rounded p-3 text-sm mb-3">Voeg in Home Assistant eerst de integratie "Speedtest.net" toe.</div>
+                <div class="grid grid-cols-3 gap-2 mb-3">
+                    <div><div class="text-xs text-gray-500">Download</div><div class="text-2xl font-bold text-blue-600" x-text="num(sp.last?.down)"></div><div class="text-xs text-gray-400">Mbit/s</div></div>
+                    <div><div class="text-xs text-gray-500">Upload</div><div class="text-2xl font-bold text-amber-700" x-text="num(sp.last?.up)"></div><div class="text-xs text-gray-400">Mbit/s</div></div>
+                    <div><div class="text-xs text-gray-500">Reactietijd</div><div class="text-2xl font-bold" x-text="num(sp.last?.ping)"></div><div class="text-xs text-gray-400">ms</div></div>
+                </div>
+                <button class="px-3 py-1 rounded text-sm bg-blue-600 text-white" :disabled="sp.running || !sp.configured || sp.wait_s > 0" :style="(sp.running || !sp.configured || sp.wait_s > 0) ? 'opacity:.5' : ''"
+                        @click="startInternet()" x-text="sp.running ? 'Bezig, ongeveer 30 seconden…' : sp.wait_s > 0 ? 'Weer mogelijk over ' + Math.ceil(sp.wait_s / 60) + ' min' : 'Meet internet nu'"></button>
+                <div class="text-xs text-gray-400 mt-2" x-text="sp.last ? 'Laatste meting: ' + when(sp.last.ts) : ''"></div>
+                <div class="text-sm text-red-600 mt-2" x-show="sp.error || spError" x-text="spError || sp.error"></div>
+            </div>
+            </template>
+        </div>
+
+        <div class="bg-white p-4 rounded shadow">
+            <h2 class="text-sm font-semibold text-gray-700 mb-1">Snelheid van dit apparaat, hier in huis</h2>
+            <p class="text-xs text-gray-500 italic mb-3">Van je telefoon of laptop tot de Pi. Loop door het huis en meet per kamer. Gebruikt geen internet.</p>
+            <div class="grid grid-cols-3 gap-2 mb-3">
+                <div><div class="text-xs text-gray-500">Download</div><div class="text-2xl font-bold text-blue-600" x-text="num(local.down)"></div><div class="text-xs text-gray-400">Mbit/s</div></div>
+                <div><div class="text-xs text-gray-500">Upload</div><div class="text-2xl font-bold text-amber-700" x-text="num(local.up)"></div><div class="text-xs text-gray-400">Mbit/s</div></div>
+                <div><div class="text-xs text-gray-500">Reactietijd</div><div class="text-2xl font-bold" x-text="num(local.ping)"></div><div class="text-xs text-gray-400">ms</div></div>
+            </div>
+            <div class="flex gap-2 flex-wrap items-center">
+                <label class="text-sm text-gray-500" for="room">Kamer</label>
+                <input id="room" class="px-2 py-1 text-sm" style="width:9rem" maxlength="30" placeholder="bijv. woonkamer" x-model="room">
+                <button class="px-3 py-1 rounded text-sm bg-blue-600 text-white" :disabled="local.busy" :style="local.busy ? 'opacity:.5' : ''" @click="measureLocal()" x-text="local.busy ? local.phase : 'Meet hier'"></button>
+            </div>
+            <div class="text-sm text-red-600 mt-2" x-show="local.error" x-text="local.error"></div>
+            <table class="w-full text-sm mt-3" x-show="rooms.length">
+                <thead><tr class="text-left"><th class="p-2">Kamer</th><th class="p-2">Down</th><th class="p-2">Up</th><th class="p-2">Wanneer</th></tr></thead>
+                <tbody><template x-for="r in rooms" :key="r.t">
+                    <tr class="border-t"><td class="p-2" x-text="r.room"></td><td class="p-2" x-text="num(r.down)"></td><td class="p-2" x-text="num(r.up)"></td><td class="p-2 text-xs text-gray-400" x-text="when(r.t)"></td></tr>
+                </template></tbody>
+            </table>
+            <button class="text-xs text-gray-400 mt-2" x-show="rooms.length" @click="clearRooms()">Lijst wissen</button>
+        </div>
+    </div>
+
+    <div class="bg-white p-4 rounded shadow mb-6" x-show="sp && sp.history.length > 1">
+        <h2 class="text-sm font-semibold text-gray-700 mb-3">Internetmetingen, laatste 30 dagen (Mbit/s)</h2>
+        <div id="speedtest-chart" class="h-64"></div>
+    </div>
+</div>
+
+</body>
+</html>
