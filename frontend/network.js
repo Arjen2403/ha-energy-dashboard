@@ -14,6 +14,8 @@ function networkApp() {
             const t = new Date(iso);
             return isNaN(t) ? '–' : t.toLocaleString('nl-NL', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
         },
+        // Plotly toont ISO-tijden met zone als UTC; geef daarom kale Nederlandse tijd door.
+        nlTime(iso) { return new Date(iso).toLocaleString('sv-SE', { timeZone: 'Europe/Amsterdam' }); },
         fmtMbit(v) { return v === null ? '–' : nl(v, v < 10 ? 1 : 0); },
         fmtGb(v) { return this.d.usage.length ? nl(v, v < 10 ? 2 : 0) + ' GB' : '–'; },
         // Nooit naar 100% afronden als er een storing was.
@@ -94,7 +96,7 @@ function networkApp() {
             const legend = { orientation: 'h', y: 1.15 };
             const s = this.d.speed, u = this.d.usage;
             if (s.length) {
-                const line = (k, name, color) => ({ type: 'scatter', mode: 'lines', name, x: s.map(r => r.ts), y: s.map(r => r[k]),
+                const line = (k, name, color) => ({ type: 'scatter', mode: 'lines', name, x: s.map(r => this.nlTime(r.ts)), y: s.map(r => r[k]),
                     line: { color, width: 2 }, customdata: s.map(r => r[k + '_max'] ?? '–'),
                     hovertemplate: '%{y} Mbit/s (piek %{customdata})<extra>' + name + '</extra>' });
                 Plotly.react('speed-chart', [line('down', 'Download', ES.palette.import), line('up', 'Upload', ES.phase.L2)],
