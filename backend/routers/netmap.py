@@ -170,6 +170,16 @@ def speed_history(conn, now: float, days: int = 30) -> list[dict]:
     return [{k: v for k, v in r.items() if k != "_t"} for r in out if r["down"]]
 
 
+def live_result(st: dict[str, dict]) -> Optional[dict]:
+    """Laatste meting rechtstreeks uit HA, ook als de recorder hem (nog) niet opslaat."""
+    vals = {k: _num(x.get("state")) for k, x in st.items()}
+    if not vals.get("down"):
+        return None
+    attrs = st["down"].get("attributes") or {}
+    return {"ts": st["down"].get("last_updated") or "", **vals,
+            "server": attrs.get("server_name"), "country": attrs.get("server_country")}
+
+
 def _measure() -> None:
     try:
         _ha("POST", "/services/homeassistant/update_entity", {"entity_id": SPEED["down"]}, timeout=180)
@@ -185,14 +195,19 @@ def get_speedtest():
     now = time.time()
     with ha_db() as conn:
         history = speed_history(conn, now)
+    live, configured = None, bool(history)
     try:
-        _ha("GET", f"/states/{SPEED['down']}")
+        st = {k: _ha("GET", f"/states/{eid}") or {} for k, eid in SPEED.items()}
         configured = True
+        live = live_result(st)
     except HAError:
-        configured = bool(history)
+        pass
+    last = history[-1] if history else None
+    if live and (last is None or live["ts"] >= last["ts"] or live["down"] == last["down"]):
+        last = live
     return {"configured": configured, "running": _run["running"], "error": _run["error"],
             "wait_s": max(0, round(_run["started"] + MIN_INTERVAL_S - now)),
-            "last": history[-1] if history else None, "history": history}
+            "last": last, "history": history, "not_recorded": bool(live) and not history}
 
 
 @router.post("/network/speedtest", status_code=202)

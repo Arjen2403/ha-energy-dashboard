@@ -83,7 +83,9 @@
                 </div>
                 <button class="px-3 py-1 rounded text-sm bg-blue-600 text-white" :disabled="sp.running || !sp.configured || sp.wait_s > 0" :style="(sp.running || !sp.configured || sp.wait_s > 0) ? 'opacity:.5' : ''"
                         @click="startInternet()" x-text="sp.running ? 'Bezig, ongeveer 30 seconden…' : sp.wait_s > 0 ? 'Weer mogelijk over ' + Math.ceil(sp.wait_s / 60) + ' min' : 'Meet internet nu'"></button>
-                <div class="text-xs text-gray-400 mt-2" x-text="sp.last ? 'Laatste meting: ' + when(sp.last.ts) : ''"></div>
+                <div class="text-xs text-gray-400 mt-2" x-text="sp.last ? 'Laatste meting: ' + when(sp.last.ts) + (sp.last.server ? ' · testserver ' + sp.last.server : '') : ''"></div>
+                <div class="text-sm text-amber-700 mt-2" x-show="sp.last && sp.last.country && !/netherlands|nederland/i.test(sp.last.country)">De testserver staat in het buitenland, dus de uitslag valt te laag uit. Kies in Home Assistant bij Speedtest.net een Nederlandse server.</div>
+                <div class="text-sm text-amber-700 mt-2" x-show="sp.not_recorded">Metingen worden nog niet bewaard. Herstart Home Assistant volledig.</div>
                 <div class="text-sm text-red-600 mt-2" x-show="sp.error || spError" x-text="spError || sp.error"></div>
             </div>
             </template>

@@ -73,3 +73,16 @@ def test_blob():
     assert len(cl.get("/api/network/blob?size=999999999").content) == len(m.BLOB)
     assert cl.post("/api/network/blob", content=b"x" * 1000).json() == {"bytes": 1000}
     assert cl.post("/api/network/blob", content=b"x" * (m.MAX_UPLOAD + 1)).status_code == 413
+
+
+def test_speedtest_live_without_history(tmp_path, monkeypatch):
+    db = tmp_path / "x.db"
+    make_db(db).commit()
+    monkeypatch.setattr("backend.db.settings.ha_db_path", str(db))
+    vals = {"sensor.speedtest_download": "38.84", "sensor.speedtest_upload": "3.22", "sensor.speedtest_ping": "48"}
+    monkeypatch.setattr(m, "_ha", lambda me, path, *a, **k: {"state": vals[path.split("/")[-1]], "last_updated": "2026-12-27T18:04:04+00:00",
+                                                          "attributes": {"server_name": "London", "server_country": "United Kingdom"}})
+    r = m.get_speedtest()
+    assert r["last"]["down"] == 38.84 and r["last"]["server"] == "London" and r["not_recorded"] and r["configured"]
+    monkeypatch.setattr(m, "_ha", lambda *a, **k: {"state": "unknown"})
+    assert m.get_speedtest()["last"] is None
