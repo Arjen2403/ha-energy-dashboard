@@ -33,22 +33,25 @@ CPU = f"sensor.{BOX}_cpu_temperature"
 RANGES = {"24h": 86400, "7d": 7 * 86400, "30d": 30 * 86400}
 NO_DATA = (None, "", "unknown", "unavailable")
 
-# data = sensor waaraan je ziet of het apparaat nog meet; tracker/signal = FRITZ!Box
+# data = sensor waaraan je ziet of het apparaat nog meet; signal = FRITZ!Box.
+# tracker = kopie van de device_tracker (home/not_home) uit packages/netwerk.yaml in HA;
+# via = wifi-punt waarmee het apparaat verbonden is.
 DEVICES = [
     {"name": "P1-meter", "data": "sensor.p1_meter_power",
-     "tracker": "device_tracker.hw_p1meter_349852", "signal": "sensor.hw_p1meter_349852_signal_strength"},
+     "tracker": "sensor.netwerk_p1_meter", "signal": "sensor.hw_p1meter_349852_signal_strength"},
     {"name": "Warmtepomp (EMS-ESP)", "data": "sensor.boiler_outside_temperature",
-     "tracker": "device_tracker.nefit_enviline", "signal": "sensor.nefit_enviline_signal_strength"},
+     "tracker": "sensor.netwerk_warmtepomp", "signal": "sensor.nefit_enviline_signal_strength",
+     "via": "sensor.netwerk_warmtepomp_via"},
     {"name": "Zonne-omvormer", "data": "sensor.trannergy_actual_power", "tracker": None, "signal": None},
     {"name": "Stekker Quooker", "data": "sensor.socket_quooker_power",
-     "tracker": "device_tracker.energysocketquooker", "signal": "sensor.energysocketquooker_signal_strength"},
+     "tracker": "sensor.netwerk_stekker_quooker", "signal": "sensor.energysocketquooker_signal_strength"},
     {"name": "Stekker afwasmachine", "data": "sensor.socket_afwasmachine_power",
-     "tracker": "device_tracker.energysocketafwasmachine",
+     "tracker": "sensor.netwerk_stekker_afwasmachine",
      "signal": "sensor.energysocketafwasmachine_signal_strength"},
     {"name": "Niko-controller", "data": "sensor.driefasige_elektriciteitsmeting_electrical_power",
-     "tracker": "device_tracker.nikocontroller", "signal": None},
+     "tracker": "sensor.netwerk_niko_controller", "signal": None},
     {"name": "Duco-ventilatie", "data": "sensor.duco_box_stand",
-     "tracker": "device_tracker.duco", "signal": None},
+     "tracker": "sensor.netwerk_duco", "signal": None},
 ]
 
 MESH = [
@@ -61,9 +64,9 @@ MESH = [
      "uptime": "sensor.schuur_powerline_schuur_uptime",
      "update": "update.schuur_powerline_schuur_fritz_os", "tracker": None},
     {"name": "Powerline woonkamer", "cpu": None, "uptime": None, "update": None,
-     "tracker": "device_tracker.powerlinewoonkamer"},
+     "tracker": "sensor.netwerk_powerline_woonkamer"},
     {"name": "Repeater meterkast", "cpu": None, "uptime": None, "update": None,
-     "tracker": "device_tracker.meterkastrepeater"},
+     "tracker": "sensor.netwerk_repeater_meterkast"},
 ]
 
 
@@ -215,6 +218,7 @@ def build(conn, range_: str, now: float) -> dict:
     devices = []
     for d in DEVICES:
         data, trk, sig = (_latest(conn, d[k]) for k in ("data", "tracker", "signal"))
+        via = _latest(conn, d.get("via"))
         status = device_status(data[0] if data else None, trk[0] if trk else None)
         devices.append({
             "name": d["name"], "status": status,
@@ -223,6 +227,8 @@ def build(conn, range_: str, now: float) -> dict:
             "tracked": d["tracker"] is not None,
             "signal_dbm": _num(sig[0]) if sig else None,
             "wifi": d["signal"] is not None,
+            "via": via[0] if via and via[0] not in (*NO_DATA, "niet verbonden") else None,
+            "via_since": _iso(via[1]) if via else None,
         })
 
     mesh = []

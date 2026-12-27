@@ -75,8 +75,9 @@
                         <td class="p-2" x-text="x.name"></td>
                         <td class="p-2"><span :class="statusOf(x).cls" x-text="statusOf(x).icon + ' ' + statusOf(x).text"></span>
                             <span class="text-xs text-gray-400" x-show="x.since" x-text="'sinds ' + fmtDate(x.since)"></span></td>
-                        <td class="p-2" x-text="x.network === null ? (x.tracked ? 'nog niet gemeten' : 'niet gevolgd') : x.network ? 'ja' : 'nee'"
-                            :class="x.network === null ? 'text-gray-400' : ''"></td>
+                        <td class="p-2"><span x-text="x.network === null ? (x.tracked ? 'nog niet gemeten' : 'niet gevolgd') : x.network ? 'ja' : 'nee'"
+                            :class="x.network === null ? 'text-gray-400' : ''"></span>
+                            <span class="text-xs text-gray-400" x-show="x.via" x-text="viaText(x)"></span></td>
                         <td class="p-2" :class="signalOf(x).cls" x-text="signalOf(x).text"></td>
                     </tr>
                 </template>
