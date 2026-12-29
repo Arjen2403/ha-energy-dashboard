@@ -4,12 +4,14 @@ Draait als achtergrondproces in de add-on (zie dashboard/run.sh):
 
     python3 -m backend.export_daily --loop
 
-Elke `export_interval_hours` (standaard 6 uur):
+Elke `export_interval_hours` (standaard 6 uur), en altijd om 08:30 NL-tijd zodat
+de volledige nacht 's ochtends beschikbaar is:
   1. haalt de laatste 35 dagen op via de eigen API (http://127.0.0.1:8000),
   2. maakt per NL-kalenderdag één compact record (warm water, verwarming,
      uurprofielen, kosten),
   3. schrijft /data/export/latest_summary.json, /data/export/days/<datum>.json
-     en /data/export/README.md,
+     en /data/export/README.md, plus phases_5min.json met het vermogen per fase
+     (L1/L2/L3) per 5 minuten,
   4. kopieert /data/export met rclone naar Google Drive (map HA-Energy-Export
      in de root van "Mijn Drive").
 
@@ -43,6 +45,8 @@ RCLONE_CONF = Path(os.environ.get("RCLONE_CONF", "/data/rclone.conf"))
 DAYS_BACK = 35
 KEEP_LOCAL_DAYS = 400
 SCHEMA_VERSION = 1
+PHASE_DAYS = 3                 # dagen in phases_5min.json (vandaag + 2 ervoor)
+MORNING_EXPORT = (8, 30)       # extra vaste export, NL-tijd
 
 
 # ---------------------------------------------------------------------------
@@ -199,6 +203,64 @@ def build_days(status: dict, heatpump: dict, flows: dict, costs: dict) -> list[d
     return [days[k] for k in sorted(days)]
 
 
+# ---------------------------------------------------------------------------
+# Vermogen per fase, per 5 minuten
+# ---------------------------------------------------------------------------
+
+def build_phases(rows, today_nl: date, n_days: int = PHASE_DAYS) -> dict:
+    """Zet rijen (fase, start_ts, mean, min) om naar 288 vakken per NL-dag.
+
+    Vak i begint om i*5 minuten na middernacht NL-tijd. Geen meting = None.
+    """
+    keys = [(today_nl - timedelta(days=i)).isoformat() for i in range(n_days - 1, -1, -1)]
+    out = {k: {f"{p}_{f}_w": [None] * 288 for p in ("L1", "L2", "L3") for f in ("mean", "min")}
+           for k in keys}
+    for phase, ts, mean, low in rows:
+        t = _nl(ts)
+        rec = out.get(t.date().isoformat())
+        if rec is None:
+            continue
+        slot = t.hour * 12 + t.minute // 5
+        rec[f"{phase}_mean_w"][slot] = None if mean is None else round(mean)
+        rec[f"{phase}_min_w"][slot] = None if low is None else round(low)
+    return out
+
+
+def read_phase_rows(conn, from_ts: float) -> list[tuple]:
+    """Lees de 5-minutenstatistieken van de drie P1-fasevermogens."""
+    rows: list[tuple] = []
+    for n in (1, 2, 3):
+        rows += [
+            (f"L{n}", r[0], r[1], r[2])
+            for r in conn.execute(
+                """
+                SELECT s.start_ts, s.mean, s.min
+                FROM statistics_short_term s
+                JOIN statistics_meta sm ON sm.id = s.metadata_id
+                WHERE sm.statistic_id = ? AND s.start_ts >= ?
+                ORDER BY s.start_ts
+                """,
+                (f"sensor.p1_meter_power_phase_{n}", from_ts),
+            )
+        ]
+    return rows
+
+
+def export_phases(today_nl: date, generated: str) -> None:
+    from .db import ha_db
+
+    first = today_nl - timedelta(days=PHASE_DAYS - 1)
+    from_ts = datetime(first.year, first.month, first.day, tzinfo=NL_TZ).timestamp()
+    with ha_db() as conn:
+        rows = read_phase_rows(conn, from_ts)
+    _write_json(EXPORT_DIR / "phases_5min.json", {
+        "generated_at": generated,
+        "timezone": "Europe/Amsterdam",
+        "slot_minutes": 5,
+        "days": build_phases(rows, today_nl),
+    })
+
+
 README = """# HA-Energy-Export
 
 Automatisch geschreven door de HA Energy Dashboard add-on (Raspberry Pi), elke paar uur.
@@ -207,6 +269,7 @@ Bedoeld om de energiedata te kunnen analyseren zonder toegang tot het lokale net
 Bestanden
 - latest_summary.json   laatste {days} dagen, één record per NL-kalenderdag
 - days/JJJJ-MM-DD.json   één dag (de laatste 3 dagen worden steeds herschreven)
+- phases_5min.json       vermogen per fase per 5 minuten, laatste {phase_days} dagen
 - status.json            tijdstip en resultaat van de laatste export
 
 Velden per dag
@@ -221,6 +284,10 @@ Velden per dag
 - hourly_spot_eur_per_kwh[24]         EPEX-spotprijs excl. btw
 - costs                               dagkosten volgens het dashboard (contract: vandebron/essent)
 - totals_kwh                          dagtotalen van hourly_kwh
+
+phases_5min.json: days.<datum>.L1/L2/L3_mean_w en _min_w, elk 288 vakken van 5 minuten.
+Vak 0 = 00:00 NL-tijd, vak 12 = 01:00. Netto vermogen in W (negatief = teruglevering),
+null = geen meting.
 
 Let op: de energietellers van de warmtepomp tellen hele kWh; COP per dag is een benadering.
 """
@@ -255,8 +322,12 @@ def export_once(opts: dict) -> dict:
     for rec in records[-3:]:
         _write_json(EXPORT_DIR / "days" / f"{rec['date']}.json",
                     {"schema_version": SCHEMA_VERSION, "generated_at": generated, **rec})
-    (EXPORT_DIR / "README.md").write_text(README.format(days=DAYS_BACK))
+    (EXPORT_DIR / "README.md").write_text(README.format(days=DAYS_BACK, phase_days=PHASE_DAYS))
     _prune_local(today_nl)
+    try:
+        export_phases(today_nl, generated)
+    except Exception as exc:  # noqa: BLE001 - de rest van de export gaat door
+        log(f"Fase-export mislukt: {exc!r}")
 
     result = {"generated_at": generated, "days": len(records), "upload": "skipped", "detail": ""}
     if opts.get("drive_export_enabled"):
@@ -391,6 +462,16 @@ def upload(opts: dict, only_status: bool = False) -> str:
     return "ok"
 
 
+def seconds_until_next(now: datetime, hours: int) -> float:
+    """Wachttijd tot de volgende export: het interval, of eerder als 08:30 NL-tijd eerst komt."""
+    now = now.astimezone(NL_TZ)
+    morning = now.replace(hour=MORNING_EXPORT[0], minute=MORNING_EXPORT[1], second=0, microsecond=0)
+    if morning <= now:
+        morning += timedelta(days=1)
+    until_morning = morning.timestamp() - now.timestamp()
+    return max(60.0, min(hours * 3600, until_morning))
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--loop", action="store_true", help="blijf draaien met vast interval")
@@ -410,7 +491,7 @@ def main() -> int:
         except Exception as exc:  # noqa: BLE001 - nooit de loop laten stoppen
             log(f"Export mislukt: {exc!r}")
         hours = max(1, int(opts.get("export_interval_hours") or 6))
-        time.sleep(hours * 3600)
+        time.sleep(seconds_until_next(datetime.now(NL_TZ), hours))
 
 
 if __name__ == "__main__":

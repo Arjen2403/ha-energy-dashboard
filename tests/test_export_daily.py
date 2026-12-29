@@ -109,3 +109,40 @@ def test_normalize_token_accepts_new_rclone_base64_blob():
                + b[:50] + "\r\n" + b[50:] + "\r\n<---End paste\r\n")
         d = json.loads(normalize_token(raw))
         assert d["refresh_token"] == "1//r" and d["access_token"] == "ya29.x"
+
+
+def test_build_phases_slots_and_gaps():
+    from datetime import date, datetime
+    ts = datetime(2026, 12, 30, 1, 5, tzinfo=ed.NL_TZ).timestamp()
+    old = datetime(2026, 12, 20, 1, 5, tzinfo=ed.NL_TZ).timestamp()
+    out = ed.build_phases([("L2", ts, 1502.6, 1480.2), ("L2", old, 1.0, 1.0)], date(2026, 12, 30))
+    assert list(out) == ["2026-12-28", "2026-12-29", "2026-12-30"]
+    d = out["2026-12-30"]
+    assert len(d["L2_mean_w"]) == 288
+    assert d["L2_mean_w"][13] == 1503 and d["L2_min_w"][13] == 1480   # 01:05 = vak 13
+    assert d["L2_mean_w"][14] is None and d["L1_mean_w"][13] is None
+
+
+def test_read_phase_rows():
+    import sqlite3
+    c = sqlite3.connect(":memory:")
+    c.executescript("""
+        CREATE TABLE statistics_meta (id INTEGER, statistic_id TEXT);
+        CREATE TABLE statistics_short_term (metadata_id INTEGER, start_ts REAL, mean REAL, min REAL, max REAL);
+        INSERT INTO statistics_meta VALUES (7, 'sensor.p1_meter_power_phase_2'), (8, 'sensor.p1_meter_power');
+        INSERT INTO statistics_short_term VALUES (7, 100, 5, 4, 6), (7, 400, 1500, 1490, 1510), (8, 400, 9, 9, 9);
+    """)
+    assert ed.read_phase_rows(c, 300) == [("L2", 400.0, 1500.0, 1490.0)]
+
+
+def test_seconds_until_next_stops_at_morning_export():
+    from datetime import datetime
+    at = lambda h, m: datetime(2026, 12, 30, h, m, tzinfo=ed.NL_TZ)
+    assert ed.seconds_until_next(at(5, 0), 6) == 3.5 * 3600    # 08:30 komt eerst
+    assert ed.seconds_until_next(at(8, 30), 6) == 6 * 3600     # net geweest: gewoon interval
+    assert ed.seconds_until_next(at(17, 0), 6) == 6 * 3600
+
+
+def test_readme_formats():
+    txt = ed.README.format(days=35, phase_days=3)
+    assert "phases_5min.json" in txt and "{" not in txt
