@@ -30,6 +30,13 @@ def test_build_map():
     assert all(n["parent"] in ids for n in r["nodes"] if n["parent"])
 
 
+def test_heatpump_on_cable():
+    # de oude wifi-vermelding heeft dezelfde hostnaam en mag niet als tweede warmtepomp verschijnen
+    r = m.build_map([c("Nefit-Enviline", on=False), c("Nefit-Enviline", "fritz.box", "LAN")], {}, {})
+    hp = [n for n in r["nodes"] if n["name"] == "Warmtepomp (EMS-ESP)"]
+    assert [(n["parent"], n["link"], n["signal_dbm"]) for n in hp] == [("fritz.box", "lan", None)]
+
+
 def test_inverter_added_once():
     r = m.build_map([], {}, {}, True)
     assert [(n["online"], n["parent"], n["link"]) for n in r["nodes"] if n["name"].startswith("Zonnepanelen")] == [(True, "fritz.box", "lan")]

@@ -35,13 +35,12 @@ NO_DATA = (None, "", "unknown", "unavailable")
 
 # data = sensor waaraan je ziet of het apparaat nog meet; signal = FRITZ!Box.
 # tracker = kopie van de device_tracker (home/not_home) uit packages/netwerk.yaml in HA;
-# via = wifi-punt waarmee het apparaat verbonden is.
+# signal None = apparaat hangt aan een kabel.
 DEVICES = [
     {"name": "P1-meter", "data": "sensor.p1_meter_power",
      "tracker": "sensor.netwerk_p1_meter", "signal": "sensor.hw_p1meter_349852_signal_strength"},
     {"name": "Warmtepomp (EMS-ESP)", "data": "sensor.boiler_outside_temperature",
-     "tracker": "sensor.netwerk_warmtepomp", "signal": "sensor.nefit_enviline_signal_strength",
-     "via": "sensor.netwerk_warmtepomp_via"},
+     "tracker": "sensor.netwerk_warmtepomp", "signal": None},      # met kabel sinds 31-12-2026
     {"name": "Zonnepanelen (omvormer)", "data": "sensor.trannergy_actual_power", "tracker": None, "signal": None},
     {"name": "Stekker Quooker", "data": "sensor.socket_quooker_power",
      "tracker": "sensor.netwerk_stekker_quooker", "signal": "sensor.energysocketquooker_signal_strength"},
@@ -218,7 +217,6 @@ def build(conn, range_: str, now: float) -> dict:
     devices = []
     for d in DEVICES:
         data, trk, sig = (_latest(conn, d[k]) for k in ("data", "tracker", "signal"))
-        via = _latest(conn, d.get("via"))
         status = device_status(data[0] if data else None, trk[0] if trk else None)
         devices.append({
             "name": d["name"], "status": status,
@@ -227,8 +225,6 @@ def build(conn, range_: str, now: float) -> dict:
             "tracked": d["tracker"] is not None,
             "signal_dbm": _num(sig[0]) if sig else None,
             "wifi": d["signal"] is not None,
-            "via": via[0] if via and via[0] not in (*NO_DATA, "niet verbonden") else None,
-            "via_since": _iso(via[1]) if via else None,
         })
 
     mesh = []

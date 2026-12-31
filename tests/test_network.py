@@ -61,7 +61,7 @@ def test_build(tmp_path):
     add_stats(con, n.DOWN, [(NOW - 3600, None, 2000, 4000)])
     add(con, "sensor.p1_meter_power", [("unavailable", NOW - 60)])
     add(con, "sensor.netwerk_p1_meter", [("home", NOW - 9000)])
-    add(con, "sensor.netwerk_warmtepomp_via", [("powerlinestudeerkamer", NOW - 900), ("fritz.box", NOW - 300)])
+    add(con, "sensor.nefit_enviline_signal_strength", [("-58", NOW - 90000)])     # oude wifi-waarde
     r = n.build(con, "24h", NOW)
     assert r["has_data"] and r["connection"]["online"] is True
     assert r["connection"]["outages"] == [{"start": n._iso(NOW - 7200), "minutes": 10.0, "ongoing": False}]
@@ -70,7 +70,7 @@ def test_build(tmp_path):
     assert r["speed"][0]["down"] == 16.0 and r["speed"][0]["down_max"] == 24.0
     assert [u["down"] for u in r["usage"]] == [1.5, 0.5]
     assert r["devices"][0]["status"] == "no_data"
-    assert r["devices"][1]["via"] == "fritz.box" and r["devices"][1]["via_since"] == n._iso(NOW - 300)
+    assert r["devices"][1]["wifi"] is False and r["devices"][1]["signal_dbm"] is None
     assert n.build(con, "7d", NOW)["speed"][0]["down"] == 16.0
 
 

@@ -30,11 +30,6 @@ function networkApp() {
             return (o.length === 1 ? '1 storing' : o.length + ' storingen') + ', ' + this.fmtMin(o.reduce((a, x) => a + x.minutes, 0));
         },
 
-        viaText(x) {
-            if (!x.via) return '';
-            const naam = { 'fritz.box': 'FRITZ!Box', powerlinestudeerkamer: 'Powerline studeerkamer', powerlineschuur: 'Powerline schuur' }[x.via] || x.via;
-            return 'via ' + naam + ' sinds ' + this.fmtDate(x.via_since);
-        },
         statusOf(x) {
             return {
                 ok: { icon: '●', text: 'meet', cls: 'text-green-600' },
