@@ -56,11 +56,12 @@ def _mini_db(path, day):
             "sensor.socket_afwasmachine_power", "sensor.boiler_dhw_current_intern_temperature",
             "sensor.boiler_total_energy_consumption", "binary_sensor.boiler_dhw_charging",
             "binary_sensor.boiler_heating_active",
-            "sensor.thermostat_hc1_current_room_temperature"]
+            "sensor.thermostat_hc1_current_room_temperature",
+            "sensor.boiler_dhw_current_extern_temperature"]
     for i, e in enumerate(ents, 1):
         con.execute("INSERT INTO states_meta VALUES (?,?)", (i, e))
     start, _ = house.day_bounds(day)
-    vals = {1: "800", 2: "1500", 3: "0", 4: "0", 5: "44.5", 7: "on", 8: "off", 9: "20.5"}
+    vals = {1: "800", 2: "1500", 3: "0", 4: "0", 5: "44.5", 7: "on", 8: "off", 9: "20.5", 10: "31.2"}
     for mid, v in vals.items():
         con.execute("INSERT INTO states(metadata_id,state,last_updated_ts) VALUES (?,?,?)", (mid, v, start + 120))
     for k, kwh in enumerate([100, 101, 102]):
@@ -80,6 +81,7 @@ def test_house_day_endpoint_sql(tmp_path, monkeypatch):
     s = res["series"]
     assert s["grid_w"][0] == 800 and s["pv_w"][0] == 1500 and s["house_w"][0] == 2300
     assert s["room_c"][0] == 20.5
+    assert s["tank_low_c"][0] == 31.2
     assert s["tank_c"][0] == 44.5 and s["dhw"][1] == 1 and s["heat"][1] == 0
     assert s["hp_w"][1] == 2000   # 1 kWh per 30 min
     assert "kwh" in res["totals"] and "eur" in res["totals"]
@@ -161,7 +163,7 @@ def fake_ha(monkeypatch, tmp_path):
 
 def test_boost_status(fake_ha):
     st = dhw_boost.get_boost()
-    assert st["enabled"] and st["max_c"] == 58 and st["tank_c"] == 42.0 and st["target_c"] == 63.0
+    assert st["enabled"] and st["max_c"] == 58 and st["tank_c"] == 42.0 and st["tank_low_c"] is None and st["target_c"] == 63.0
 
 
 def test_boost_start_sets_temp_and_switch(fake_ha):
@@ -181,6 +183,14 @@ def test_boost_rejects_above_max_and_when_already_hot(fake_ha):
     with pytest.raises(HTTPException) as e:
         dhw_boost.start_boost(dhw_boost.BoostRequest(target_c=55))
     assert e.value.status_code == 409
+
+
+def test_boost_allowed_when_bottom_is_cold(fake_ha):
+    # 31-12-2026: bovenin warm, onderin leeg gedoucht -> laden moet kunnen
+    fake_ha.states[dhw_boost.TANK] = {"state": "54.5"}
+    fake_ha.states[dhw_boost.TANK_LOW] = {"state": "20.0"}
+    st = dhw_boost.start_boost(dhw_boost.BoostRequest(target_c=55))
+    assert st["boost_on"] is True and st["tank_low_c"] == 20.0
 
 
 def test_boost_fallback_to_thermostat(fake_ha):

@@ -132,10 +132,11 @@
         <!-- Boiler -->
         <g transform="translate(470,18)">
           <rect x="0" y="0" width="70" height="104" rx="30" fill="url(#tankGrad)" opacity=".85" stroke="#2a3550" stroke-width="2"/>
-          <text x="84" y="22" fill="#8a97b3" font-size="12">BOILER (SWW)</text>
-          <text x="84" y="50" fill="#e6ebf5" font-size="24" font-weight="700" id="tTank">—</text>
-          <text x="84" y="70" fill="#8a97b3" font-size="12" id="tTankS">—</text>
-          <text x="84" y="90" fill="#8a97b3" font-size="12" id="tTap">—</text>
+          <text x="84" y="22" fill="#8a97b3" font-size="12">BOILER BOVEN</text>
+          <text x="84" y="46" fill="#e6ebf5" font-size="24" font-weight="700" id="tTank">—</text>
+          <text x="84" y="66" fill="#e6ebf5" font-size="13" id="tTankLow">—</text>
+          <text x="84" y="84" fill="#8a97b3" font-size="12" id="tTankS">—</text>
+          <text x="84" y="102" fill="#8a97b3" font-size="12" id="tTap">—</text>
         </g>
 
         <!-- Verwarmingsgroep (vloerverwarming) -->
@@ -212,7 +213,8 @@ const ROLES = {
   outside:   {label:'Buitentemp',        ids:['sensor.boiler_outside_temperature']},
   flow_t:    {label:'Aanvoer (°C)',      ids:['sensor.boiler_return_temperature']},
   return_t:  {label:'Retour (°C)',       ids:['sensor.boiler_current_flow_temperature']},
-  tank:      {label:'Boiler (°C)',       ids:['sensor.boiler_dhw_current_intern_temperature']},
+  tank:      {label:'Boiler boven (°C)', ids:['sensor.boiler_dhw_current_intern_temperature']},
+  tank_low:  {label:'Boiler onder (°C)', ids:['sensor.boiler_dhw_current_extern_temperature']},
   tank_set:  {label:'Boiler setpoint',   ids:['sensor.boiler_dhw_set_temperature']},
   tap:       {label:'Tapdebiet',         ids:['sensor.boiler_dhw_current_tap_water_flow']},
   elec_w:    {label:'Elektrisch (W)',    ids:['derived.heatpump_elec_w'], re:/(curr.*power|power.*consum)/},   // afgeleid uit kWh-teller (zie overview.py)
@@ -324,8 +326,9 @@ function render(data){
   $('branchDhw').style.opacity = dhwOn ? 1 : .18;
   $('branchHeat').style.opacity = (heatOn && !dhwOn) ? 1 : .18;
   $('loop').style.stroke = (heatOn&&!dhwOn) ? 'var(--warm)' : '#4a5a7d';
-  const tank = val(r,'tank'), tset = val(r,'tank_set'), tap = val(r,'tap');
+  const tank = val(r,'tank'), tankLow = val(r,'tank_low'), tset = val(r,'tank_set'), tap = val(r,'tap');
   $('tTank').textContent = tank!=null ? fmt(tank)+' °C' : '—';
+  $('tTankLow').textContent = tankLow!=null ? `onder ${fmt(tankLow)} °C` : 'onder —';
   $('tTankS').textContent = tset ? `setpoint ${fmt(tset,0)} °C` : (dhwOn?'laden…':'niet aan het laden');
   $('tTap').textContent = tap ? `tappen: ${fmt(tap,1)} l/min` : '';
   $('tankStop').setAttribute('offset', tank!=null ? Math.max(.05,Math.min(.95,1-(tank-20)/40)) : .6);
@@ -373,7 +376,7 @@ function render(data){
   const tsetV = val(r,'tank_set'), tgt = val(r,'target_f');
   const col=v=>v==null?'':v>=4?'var(--ok)':v>=3?'var(--warn)':'var(--bad)';
   const life = [
-    ['Boiler nu / setpoint', `${fmt(tank)} / ${fmt(tsetV,0)} °C`, tsetV>52?'var(--warn)':''],
+    ['Boiler onder / boven / setpoint', `${fmt(tankLow)} / ${fmt(tank)} / ${fmt(tsetV,0)} °C`, tsetV>52?'var(--warn)':''],
     ['COP tapwater (levensduur)', fmt(copD,2), col(copD)],
     ['COP verwarming (levensduur)', fmt(copH,2), col(copH)],
     ['Element-aandeel tapwaterstroom', auxShare!=null? fmt(100*auxShare,0)+' %':'—', auxShare>.05?'var(--warn)':''],

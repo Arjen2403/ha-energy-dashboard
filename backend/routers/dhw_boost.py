@@ -35,7 +35,8 @@ SINGLE_TEMP = "number.boiler_dhw_single_charge_temperature"
 ONE_TIME = "switch.boiler_dhw_one_time_charging"
 THERMO_CHARGE = "switch.thermostat_dhw_charge"
 CHARGING = "binary_sensor.boiler_dhw_charging"
-TANK = "sensor.boiler_dhw_current_intern_temperature"
+TANK = "sensor.boiler_dhw_current_intern_temperature"        # bovenin
+TANK_LOW = "sensor.boiler_dhw_current_extern_temperature"    # onderin; zakt als er gedoucht wordt
 MIN_C = 40
 FALLBACK_AFTER_S = 180
 
@@ -96,14 +97,15 @@ def status() -> dict:
     out = {
         "enabled": bool(opts.get("dhw_boost_enabled")),
         "min_c": MIN_C, "max_c": max_c, "default_c": min(55, max_c),
-        "tank_c": None, "charging": None, "boost_on": None, "target_c": None,
+        "tank_c": None, "tank_low_c": None, "charging": None, "boost_on": None, "target_c": None,
         "last_action": dict(_last) or None, "error": None,
     }
     if not out["enabled"]:
         return out
     try:
-        tank, chg, one, thermo, tgt = (_state(e) for e in (TANK, CHARGING, ONE_TIME, THERMO_CHARGE, SINGLE_TEMP))
+        tank, low, chg, one, thermo, tgt = (_state(e) for e in (TANK, TANK_LOW, CHARGING, ONE_TIME, THERMO_CHARGE, SINGLE_TEMP))
         out["tank_c"] = _num(tank)
+        out["tank_low_c"] = _num(low)
         out["charging"] = None if chg is None else chg.get("state") == "on"
         out["boost_on"] = any(s is not None and s.get("state") == "on" for s in (one, thermo))
         out["target_c"] = _num(tgt)
@@ -147,8 +149,10 @@ def start_boost(req: BoostRequest):
     target = int(round(req.target_c))
     if not (st["min_c"] <= target <= st["max_c"]):
         raise HTTPException(400, f"Kies een temperatuur tussen {st['min_c']} en {st['max_c']} °C.")
-    if st["tank_c"] is not None and st["tank_c"] >= target - 1:
-        raise HTTPException(409, f"De boiler is al {st['tank_c']:.0f} °C; laden tot {target} °C heeft geen zin.")
+    # De koudste sensor telt: bovenin blijft warm terwijl de boiler leeg raakt.
+    temps = [t for t in (st["tank_c"], st["tank_low_c"]) if t is not None]
+    if temps and min(temps) >= target - 1:
+        raise HTTPException(409, f"De boiler is al {min(temps):.0f} °C; laden tot {target} °C heeft geen zin.")
     with _lock:
         try:
             if st["target_c"] is None or int(st["target_c"]) != target:
@@ -159,7 +163,7 @@ def start_boost(req: BoostRequest):
         started = time.time()
         _last.clear()
         _last.update({"action": "start", "target_c": target, "started_ts": started,
-                      "tank_c_at_start": st["tank_c"], "method": "boiler (wacht op bevestiging)"})
+                      "tank_c_at_start": st["tank_c"], "tank_low_c_at_start": st["tank_low_c"], "method": "boiler (wacht op bevestiging)"})
         threading.Thread(target=_fallback_watch, args=(started,), daemon=True).start()
     return status()
 

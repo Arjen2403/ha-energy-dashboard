@@ -94,6 +94,25 @@
         <div class="text-[11px] text-gray-400 text-center -mt-1">laatste 6 uur · <span class="text-yellow-500">zon</span> / <span class="text-blue-500">grid</span></div>
     </section>
 
+    <!-- ============ WARM WATER ============ -->
+    <section class="bg-white rounded-2xl shadow-sm p-5 mb-3">
+        <div class="flex items-baseline justify-between mb-2">
+            <h2 class="text-sm font-semibold text-gray-400 uppercase tracking-wide">Warm water</h2>
+            <span class="text-xs" :class="dhw?.charging ? 'text-orange-500' : 'text-gray-400'" x-text="dhwLabel"></span>
+        </div>
+        <div class="grid grid-cols-2 gap-2 text-center">
+            <div class="rounded-xl bg-gray-50 py-2.5">
+                <div class="text-[11px] text-gray-400">Onderin</div>
+                <div class="text-2xl font-bold num" :class="dhwColor" x-text="fmtC(dhw?.low)"></div>
+            </div>
+            <div class="rounded-xl bg-gray-50 py-2.5">
+                <div class="text-[11px] text-gray-400">Bovenin</div>
+                <div class="text-2xl font-bold num text-gray-700" x-text="fmtC(dhw?.top)"></div>
+            </div>
+        </div>
+        <div class="text-[11px] text-gray-400 text-center mt-2">Onderin zakt als er gedoucht wordt; bovenin blijft lang warm.</div>
+    </section>
+
     <!-- ============ VANDAAG (kosten & energie) ============ -->
     <section class="bg-white rounded-2xl shadow-sm p-5 mb-3">
         <div class="flex items-baseline justify-between mb-2">
@@ -212,6 +231,7 @@ function mobileApp() {
         solarToday: null,
         avgCostDay: null,
         avgSolarDay: null,
+        dhw: null,
         net: null,
         speed: null,
         loading: false,
@@ -223,9 +243,10 @@ function mobileApp() {
 
         init() {
             this.loadLive();
+            this.loadDhw();
             this.loadSlow();
             this.loadNet();
-            this.liveTimer = setInterval(() => this.loadLive(), 30000);
+            this.liveTimer = setInterval(() => { this.loadLive(); this.loadDhw(); }, 30000);
             this.slowTimer = setInterval(() => { this.loadSlow(); this.loadNet(); }, 300000);
             // Ververs bij terugkeer naar de app (iPhone home screen)
             document.addEventListener('visibilitychange', () => {
@@ -233,7 +254,29 @@ function mobileApp() {
             });
         },
 
-        refreshAll() { this.loadLive(); this.loadSlow(); this.loadNet(); },
+        refreshAll() { this.loadLive(); this.loadDhw(); this.loadSlow(); this.loadNet(); },
+
+        async loadDhw() {
+            const d = await fetch('/api/heatpump/schema/live').then(r => r.ok ? r.json() : null).catch(() => null);
+            if (!d || !d.entities) { this.dhw = null; return; }
+            const e = d.entities, v = (id) => e[id] ? e[id].value : null;
+            this.dhw = {
+                top: v('sensor.boiler_dhw_current_intern_temperature'),
+                low: v('sensor.boiler_dhw_current_extern_temperature'),
+                target: v('sensor.boiler_dhw_set_temperature'),
+                charging: e['binary_sensor.boiler_dhw_charging'] ? e['binary_sensor.boiler_dhw_charging'].state === 'on' : null,
+            };
+        },
+        get dhwLabel() {
+            if (!this.dhw || this.dhw.charging === null) return 'geen gegevens';
+            if (!this.dhw.charging) return 'laadt niet';
+            return this.dhw.target ? 'laadt tot ' + Math.round(this.dhw.target) + ' °C' : 'laadt';
+        },
+        get dhwColor() {
+            const t = this.dhw?.low;
+            return t == null ? 'text-gray-700' : t < 40 ? 'text-blue-600' : t < 45 ? 'text-amber-600' : 'text-green-600';
+        },
+        fmtC(v) { return v == null ? '–' : v.toFixed(1).replace('.', ',') + ' °C'; },
 
         async loadNet() {
             const get = (u) => fetch(u).then(r => r.ok ? r.json() : null).catch(() => null);

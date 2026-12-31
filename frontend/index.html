@@ -218,10 +218,11 @@
           <rect class="box" x="720" y="360" width="210" height="142" rx="14"/>
           <rect x="736" y="372" width="64" height="118" rx="26" fill="#0f1420" stroke="#3a4a6c" stroke-width="2"/>
           <rect id="tankLevel" x="736" y="490" width="64" height="0" fill="url(#tankFill)" clip-path="url(#tankClip)"/>
-          <text class="t" x="812" y="392">Boiler</text>
-          <text class="v" x="812" y="420" id="tTank">–</text>
-          <text class="s" x="812" y="442" id="tTankMode">–</text>
-          <text class="s" x="812" y="462" id="tTankHint"></text>
+          <text class="t" x="812" y="390">Boiler boven</text>
+          <text class="v" x="812" y="416" id="tTank">–</text>
+          <text class="s" x="812" y="436" id="tTankLow">onder –</text>
+          <text class="s" x="812" y="456" id="tTankMode">–</text>
+          <text class="s" x="812" y="475" id="tTankHint"></text>
         </a>
 
         <!-- VLOERVERWARMING -->
@@ -261,7 +262,7 @@
         <div id="boostOff" class="muted" style="display:none"></div>
         <div id="boostOn">
           <div class="row" style="justify-content:space-between">
-            <div><div class="muted">Boiler nu</div><div class="big" id="bTank">–</div></div>
+            <div><div class="muted">Boiler onder</div><div class="big" id="bTankLow">–</div><div class="muted">boven <span id="bTank">–</span></div></div>
             <div style="text-align:right"><div class="muted">Laden tot</div><div class="big" id="bTargetLbl">55 °C</div></div>
           </div>
           <input type="range" class="slider" id="bTarget" min="40" max="60" value="55" style="width:100%;margin-top:6px">
@@ -322,7 +323,10 @@
   const W = (v) => v == null ? "–" : (Math.abs(v) >= 1000 ? (v / 1000).toFixed(2) + " kW" : Math.round(v) + " W");
   const eur = (v) => v == null ? "–" : (v < 0 ? "−€ " : "€ ") + Math.abs(v).toFixed(2);
   const kwh = (v) => v == null ? "–" : v.toFixed(1) + " kWh";
-  const TANK = "sensor.boiler_dhw_current_intern_temperature";
+  const TANK = "sensor.boiler_dhw_current_intern_temperature";       // bovenin
+  const TANK_LOW = "sensor.boiler_dhw_current_extern_temperature";   // onderin
+  // De koudste sensor zegt hoeveel warm water er nog is; bovenin blijft warm tijdens het douchen.
+  const coldest = (a, b) => a == null ? (b == null ? null : b) : b == null ? a : Math.min(a, b);
   const ROOM = "sensor.thermostat_hc1_current_room_temperature";
   const DHW = "binary_sensor.boiler_dhw_charging";
   const HEAT = "binary_sensor.boiler_heating_active";
@@ -410,14 +414,15 @@
     $("tHeat").textContent = st.heat ? "Vloerverwarming — aan" : "Vloerverwarming";
 
     $("tRoom").textContent = st.room == null ? "–" : st.room.toFixed(1) + " °C";
-    const tank = st.tank;
-    $("tTank").textContent = tank == null ? "–" : tank.toFixed(1) + " °C";
+    const tank = coldest(st.tank, st.tankLow);
+    $("tTank").textContent = st.tank == null ? "–" : st.tank.toFixed(1) + " °C";
+    $("tTankLow").textContent = "onder " + (st.tankLow == null ? "–" : st.tankLow.toFixed(1) + " °C");
     $("tTankMode").textContent = st.dhw ? "wordt opgewarmd" : "rust";
     const frac = tank == null ? 0 : Math.max(0, Math.min(1, (tank - 30) / 30));
     const h = Math.round(118 * frac);
     $("tankLevel").setAttribute("y", String(490 - h));
     $("tankLevel").setAttribute("height", String(h));
-    $("tTankHint").textContent = tank == null ? "" : tank < 40 ? "laag — kans op lauw douchen" : tank < 45 ? "voldoende" : "ruim";
+    $("tTankHint").textContent = tank == null ? "" : tank < 40 ? "laag, kans op lauw" : tank < 45 ? "voldoende" : "ruim";
     return mode_;
   }
 
@@ -442,7 +447,7 @@
       pv: k.pv_w, grid: k.grid_w, house: k.house_w,
       hp: k.heatpump_w != null ? k.heatpump_w : val("derived.heatpump_elec_w"),
       quo: k.quooker_w, dish: k.afwasmachine_w, rest: k.overig_w,
-      dhw: st(DHW) === "on", heat: st(HEAT) === "on", tank: val(TANK), room: val(ROOM),
+      dhw: st(DHW) === "on", heat: st(HEAT) === "on", tank: val(TANK), tankLow: val(TANK_LOW), room: val(ROOM),
       price: k.import_price_eur_per_kwh,
     };
   }
@@ -484,18 +489,18 @@
     if (costs) $("sCosts").textContent = "vandaag " + eur(costs.total_net_eur) + (today && today.contract ? " · " + today.contract : "");
     $("sHpSchema").textContent = "nu: " + hpMode;
     if (hp && hp.today && hp.today.cop) $("sHp").textContent = `COP vandaag ${hp.today.cop.toFixed(1)}`;
-    $("sHpStatus").textContent = st.tank == null ? "boiler –" : `boiler ${st.tank.toFixed(0)} °C · ${st.dhw ? "laadt" : "rust"}`;
+    $("sHpStatus").textContent = st.tank == null ? "boiler –" : `boiler ${st.tankLow == null ? "" : st.tankLow.toFixed(0) + "–"}${st.tank.toFixed(0)} °C · ${st.dhw ? "laadt" : "rust"}`;
     if (pvToday != null) $("sSolar").textContent = "vandaag " + kwh(pvToday);
     if (grid && grid.imbalance_pct != null) $("sGrid").textContent = "onbalans nu " + grid.imbalance_pct.toFixed(0) + " %";
 
     // advies
-    const adv = [], pv = st.pv || 0, tank = st.tank;
+    const adv = [], pv = st.pv || 0, tank = coldest(st.tank, st.tankLow);
     if (g != null && g < -300) adv.push(["ok", "Je levert nu " + W(-g) + " terug",
       "Goed moment voor de vaatwasser of wasmachine: eigen stroom gebruiken scheelt ~27 ct per kWh t.o.v. terugleveren."]);
     if (g != null && g < -1500 && tank != null && tank < 50) adv.push(["info", "Veel zonne-overschot en boiler " + tank.toFixed(0) + " °C",
       "Met 'Warm water nu laden' hieronder zet je dat overschot om in warm water."]);
     if (g != null && g > 3000) adv.push(["warn", "Hoog verbruik van het net: " + W(g), "Check of meerdere grote verbruikers tegelijk draaien."]);
-    if (tank != null && tank < 40) adv.push(["warn", "Boiler is " + tank.toFixed(0) + " °C", "Kans op lauw douchen. Overweeg Comfort op 57 °C als dit vaker gebeurt."]);
+    if (tank != null && tank < 40) adv.push(["warn", "Boiler is " + tank.toFixed(0) + " °C op het koudste punt", st.dhw ? "Kans op lauw douchen. De boiler wordt al opgewarmd; wacht nog even." : "Kans op lauw douchen. Start 'Warm water nu laden' hieronder als je zo wilt douchen."]);
     if (st.dhw && pv < 500) adv.push(["info", "Warm water wordt nu opgewarmd met netstroom", "Idealiter laadt de boiler rond het middaguur op zonnestroom."]);
     if (st.dhw && pv >= 500) adv.push(["ok", "Warm water laadt op zonnestroom", "Precies zoals bedoeld."]);
     if (hp && hp.cycling && hp.cycling["3h"] && hp.cycling["3h"].starts_per_h > 2) adv.push(["warn", "Warmtepomp pendelt",
@@ -570,7 +575,7 @@
     $("replaySlider").value = String(i);
     const s = d.series;
     const st = { pv: s.pv_w[i], grid: s.grid_w[i], house: s.house_w[i], hp: s.hp_w[i], quo: s.quooker_w[i],
-      dish: s.dish_w[i], rest: s.other_w[i], dhw: !!s.dhw[i], heat: !!s.heat[i], tank: s.tank_c[i], room: s.room_c ? s.room_c[i] : null, price: null };
+      dish: s.dish_w[i], rest: s.other_w[i], dhw: !!s.dhw[i], heat: !!s.heat[i], tank: s.tank_c[i], tankLow: s.tank_low_c ? s.tank_low_c[i] : null, room: s.room_c ? s.room_c[i] : null, price: null };
     drawSchema(st, d.totals);
     $("replayLabel").textContent = `${d.date.slice(8, 10)}-${d.date.slice(5, 7)} ${d.t[i]}`;
   }
@@ -612,6 +617,7 @@
     sl.min = b.min_c; sl.max = b.max_c;
     if (!sl.dataset.touched) sl.value = b.default_c;
     $("bMinLbl").textContent = b.min_c + " °C"; $("bMaxLbl").textContent = "max " + b.max_c + " °C";
+    $("bTankLow").textContent = b.tank_low_c == null ? "–" : b.tank_low_c.toFixed(1) + " °C";
     $("bTank").textContent = b.tank_c == null ? "–" : b.tank_c.toFixed(1) + " °C";
     targetChanged();
     const active = b.boost_on || b.charging;
@@ -631,7 +637,7 @@
     const t = +$("bTarget").value;
     $("bTargetLbl").textContent = t + " °C";
     $("bStart").textContent = `Laad tot ${t} °C`;
-    const tank = boost && boost.tank_c;
+    const tank = boost && coldest(boost.tank_c, boost.tank_low_c);
     $("bStart").disabled = tank != null && tank >= t - 1;
     let w = "";
     if (tank != null && tank >= t - 1) w = `De boiler is al ${tank.toFixed(0)} °C.`;
