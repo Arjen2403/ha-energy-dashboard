@@ -31,8 +31,8 @@ def test_build_map():
 
 
 def test_heatpump_on_cable():
-    # de oude wifi-vermelding heeft dezelfde hostnaam en mag niet als tweede warmtepomp verschijnen
-    r = m.build_map([c("Nefit-Enviline", on=False), c("Nefit-Enviline", "fritz.box", "LAN")], {}, {})
+    # de oude wifi-vermelding staat nog in de router en mag niet als tweede warmtepomp verschijnen
+    r = m.build_map([c("Nefit-Enviline", on=False), c("nefit-envilineems", "fritz.box", "LAN")], {}, {})
     hp = [n for n in r["nodes"] if n["name"] == "Warmtepomp (EMS-ESP)"]
     assert [(n["parent"], n["link"], n["signal_dbm"]) for n in hp] == [("fritz.box", "lan", None)]
 

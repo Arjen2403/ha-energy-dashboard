@@ -44,6 +44,7 @@ FIXED_ROUTE = {"mediabox-2": ("powerlinewoonkamer", "lan"), "zonnepanelen": (ROO
 ENERGY = {
     "hw-p1meter-349852": ("P1-meter", "P1-meter"),
     "nefit-enviline": ("Warmtepomp (EMS-ESP)", "Warmtepomp (EMS-ESP)"),
+    "nefit-envilineems": ("Warmtepomp (EMS-ESP)", "Warmtepomp (EMS-ESP)"),      # naam van de kabelverbinding
     "energysocketquooker": ("Stekker Quooker", "Stekker Quooker"),
     "energysocketafwasmachine": ("Stekker afwasmachine", "Stekker afwasmachine"),
     "nikocontroller": ("Niko-controller", "Niko-controller"),
